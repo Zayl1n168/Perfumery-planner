@@ -41,12 +41,17 @@ function setActivePage(pageId) {
 
 async function syncAllData() {
     if (!auth.currentUser) return;
-    const invSnap = await getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid)));
-    inventoryCache = {};
-    invSnap.forEach(d => {
-        const item = d.data();
-        inventoryCache[item.name.toLowerCase().trim()] = (item.price || 0) / (item.size || 1);
-    });
+    try {
+        const invSnap = await getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid)));
+        inventoryCache = {};
+        invSnap.forEach(d => {
+            const item = d.data();
+            const name = item.name || "Unknown"; // Prevents crashes from corrupted data
+            inventoryCache[name.toLowerCase().trim()] = (item.price || 0) / (item.size || 1);
+        });
+    } catch (err) {
+        console.error("Failed to sync inventory cache:", err);
+    }
 }
 
 // ==========================================
@@ -149,157 +154,202 @@ async function loadFeed(type) {
     container.innerHTML = '<p style="text-align:center;">Loading formulas...</p>';
     await syncAllData();
 
-    let q = query(collection(db, "formulas"), where("uid", "==", auth.currentUser.uid));
-    if (type === 'home') q = query(collection(db, "formulas"), where("public", "==", true));
-    
-    const snap = await getDocs(q);
-    container.innerHTML = '';
-
-    if(snap.empty) { container.innerHTML = '<p style="text-align:center; color:#64748b;">Nothing here yet.</p>'; return; }
-
-    snap.forEach(d => {
-        const data = d.data();
-        const isAccord = data.isAccord === true;
+    try {
+        let q = query(collection(db, "formulas"), where("uid", "==", auth.currentUser.uid));
+        if (type === 'home') q = query(collection(db, "formulas"), where("public", "==", true));
         
-        if ((type === 'home' && isAccord) || (type === 'my' && isAccord) || (type === 'accords' && !isAccord)) return;
+        const snap = await getDocs(q);
+        container.innerHTML = '';
 
-        const comp = data.composition || [];
-        const baseMl = parseFloat(data.baseAmount || 0);
-        let totalCost = 0;
-        let pureOils = 0;
-        
-        comp.forEach(c => {
-            pureOils += parseFloat(c.ml || 0);
-            totalCost += (parseFloat(c.ml || 0) * (inventoryCache[c.name.toLowerCase().trim()] || 0));
+        if(snap.empty) { container.innerHTML = '<p style="text-align:center; color:#64748b;">Nothing here yet.</p>'; return; }
+
+        snap.forEach(d => {
+            const data = d.data();
+            const isAccord = data.isAccord === true;
+            
+            if ((type === 'home' && isAccord) || (type === 'my' && isAccord) || (type === 'accords' && !isAccord)) return;
+
+            const comp = data.composition || [];
+            const baseMl = parseFloat(data.baseAmount || 0);
+            let totalCost = 0;
+            let pureOils = 0;
+            
+            comp.forEach(c => {
+                const ml = parseFloat(c.ml || 0);
+                const name = (c.name || "").toLowerCase().trim();
+                pureOils += ml;
+                totalCost += (ml * (inventoryCache[name] || 0));
+            });
+
+            const safeName = (data.name || 'Untitled').replace(/'/g, "\\'"); 
+            const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
+
+            container.insertAdjacentHTML('beforeend', `
+                <div class="panel">
+                    <div style="display:flex; justify-content:space-between; align-items:start;">
+                        <div>
+                            <h3 style="margin:0;">${data.name || "Untitled"}</h3>
+                            <small style="color:var(--accent); font-weight:bold;">${typeLabel}</small>
+                        </div>
+                        <div style="text-align:right;">
+                            <strong style="color:var(--primary);">$${totalCost.toFixed(2)}</strong><br>
+                            <small style="color:var(--text-light);">${(pureOils + baseMl).toFixed(2)} mL total</small>
+                        </div>
+                    </div>
+                    
+                    <div class="recipe-list">
+                        ${baseMl > 0 ? `<div class="recipe-item"><span>💧 Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
+                        ${comp.map(c => `<div class="recipe-item"><span>${c.type ? c.type.charAt(0) : '-'} - ${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
+                    </div>
+
+                    <div class="action-row">
+                        ${auth.currentUser.uid === data.uid ? `
+                            <button class="btn-primary act-make" data-id="${d.id}" data-name="${safeName}">Make Batch</button>
+                            <button class="btn-secondary act-edit" data-id="${d.id}" data-mode="${isAccord ? 'accord' : 'perfume'}">Edit</button>
+                            <button class="btn-danger act-del-form" data-id="${d.id}" data-type="${type}">Delete</button>
+                        ` : `<button class="btn-primary act-make" data-id="${d.id}" data-name="${safeName}">Mix This</button>`}
+                    </div>
+                </div>`);
         });
-
-        const safeName = (data.name || 'Untitled').replace(/'/g, "\\'"); 
-        const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
-
-        container.insertAdjacentHTML('beforeend', `
-            <div class="panel">
-                <div style="display:flex; justify-content:space-between; align-items:start;">
-                    <div>
-                        <h3 style="margin:0;">${data.name}</h3>
-                        <small style="color:var(--accent); font-weight:bold;">${typeLabel}</small>
-                    </div>
-                    <div style="text-align:right;">
-                        <strong style="color:var(--primary);">$${totalCost.toFixed(2)}</strong><br>
-                        <small style="color:var(--text-light);">${(pureOils + baseMl).toFixed(2)} mL total</small>
-                    </div>
-                </div>
-                
-                <div class="recipe-list">
-                    ${baseMl > 0 ? `<div class="recipe-item"><span>💧 Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
-                    ${comp.map(c => `<div class="recipe-item"><span>${c.type.charAt(0)} - ${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
-                </div>
-
-                <div class="action-row">
-                    ${auth.currentUser.uid === data.uid ? `
-                        <button class="btn-primary act-make" data-id="${d.id}" data-name="${safeName}">Make Batch</button>
-                        <button class="btn-secondary act-edit" data-id="${d.id}" data-mode="${isAccord ? 'accord' : 'perfume'}">Edit</button>
-                        <button class="btn-danger act-del-form" data-id="${d.id}" data-type="${type}">Delete</button>
-                    ` : `<button class="btn-primary act-make" data-id="${d.id}" data-name="${safeName}">Mix This</button>`}
-                </div>
-            </div>`);
-    });
+    } catch (err) {
+        container.innerHTML = `<p style="color:red; text-align:center;">Error loading feed: ${err.message}</p>`;
+    }
 }
 
 async function loadBatches() {
     const list = document.getElementById('batch-list');
     list.innerHTML = 'Loading batches...';
-    const q = query(collection(db, "batches"), where("uid", "==", auth.currentUser.uid));
-    const snap = await getDocs(q);
-    list.innerHTML = '';
-    
-    if (snap.empty) { list.innerHTML = '<p style="text-align:center; color:#64748b;">No batches macerating.</p>'; return; }
-
-    snap.forEach(d => {
-        const data = d.data();
-        const created = data.createdAt ? data.createdAt.toDate() : new Date();
-        const diff = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
-        const comp = data.composition || [];
-        const baseMl = data.baseAmount || 0;
+    try {
+        const q = query(collection(db, "batches"), where("uid", "==", auth.currentUser.uid));
+        const snap = await getDocs(q);
+        list.innerHTML = '';
         
-        list.insertAdjacentHTML('beforeend', `
-            <div class="batch-panel">
-                <div class="badge">Macerating for ${diff} days</div>
-                <h3 style="margin:0 0 10px 0;">${data.batchName}</h3>
-                
-                <div class="recipe-list">
-                    ${baseMl > 0 ? `<div class="recipe-item"><span>💧 Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
-                    ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
-                </div>
-                
-                <button class="btn-danger act-del-batch" data-id="${d.id}" style="margin-top:10px;">Dispose Batch</button>
-            </div>`);
-    });
+        if (snap.empty) { list.innerHTML = '<p style="text-align:center; color:#64748b;">No batches macerating.</p>'; return; }
+
+        snap.forEach(d => {
+            const data = d.data();
+            const created = data.createdAt ? data.createdAt.toDate() : new Date();
+            const diff = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
+            const comp = data.composition || [];
+            const baseMl = data.baseAmount || 0;
+            
+            list.insertAdjacentHTML('beforeend', `
+                <div class="batch-panel">
+                    <div class="badge">Macerating for ${diff} days</div>
+                    <h3 style="margin:0 0 10px 0;">${data.batchName || "Unnamed Batch"}</h3>
+                    
+                    <div class="recipe-list">
+                        ${baseMl > 0 ? `<div class="recipe-item"><span>💧 Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
+                        ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
+                    </div>
+                    
+                    <button class="btn-danger act-del-batch" data-id="${d.id}" style="margin-top:10px;">Dispose Batch</button>
+                </div>`);
+        });
+    } catch (err) {
+        list.innerHTML = `<p style="color:red;">Error loading batches: ${err.message}</p>`;
+    }
 }
 
 async function renderInventoryList() {
     const list = document.getElementById('inventory-list');
     if (!list) return;
-    const q = query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid));
-    const snap = await getDocs(q);
-    list.innerHTML = '';
-    snap.forEach(d => {
-        const item = d.data();
-        list.insertAdjacentHTML('beforeend', `
-            <div class="panel" style="display:flex; justify-content:space-between; align-items:center; padding:15px; margin-bottom:10px;">
-                <div>
-                    <b style="font-size:1.1rem;">${item.name}</b><br>
-                    <small style="color:var(--text-light);">${item.qty} mL remaining (Cost: $${(item.price/item.size).toFixed(2)}/mL)</small>
-                </div>
-                <button class="btn-danger act-del-inv" data-id="${d.id}">&times;</button>
-            </div>`);
-    });
+    try {
+        const q = query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid));
+        const snap = await getDocs(q);
+        list.innerHTML = '';
+        snap.forEach(d => {
+            const item = d.data();
+            const name = item.name || "Unknown Material";
+            const qty = item.qty || 0;
+            const price = item.price || 0;
+            const size = item.size || 1;
+            
+            list.insertAdjacentHTML('beforeend', `
+                <div class="panel" style="display:flex; justify-content:space-between; align-items:center; padding:15px; margin-bottom:10px;">
+                    <div>
+                        <b style="font-size:1.1rem;">${name}</b><br>
+                        <small style="color:var(--text-light);">${qty} mL remaining (Cost: $${(price/size).toFixed(2)}/mL)</small>
+                    </div>
+                    <button class="btn-danger act-del-inv" data-id="${d.id}">&times;</button>
+                </div>`);
+        });
+    } catch (err) {
+        list.innerHTML = `<p style="color:red;">Error loading inventory: ${err.message}</p>`;
+    }
 }
 
 // ==========================================
-// GLOBAL EVENT DELEGATION (The Bug Fixer)
+// BULLETPROOF EVENT DELEGATION 
 // ==========================================
 document.body.addEventListener('click', async (e) => {
-    // Make Batch
-    if (e.target.classList.contains('act-make')) {
-        const id = e.target.dataset.id;
-        const name = e.target.dataset.name;
+    
+    // MAKE BATCH FIX: Uses .closest() to ensure clicking anywhere on the button registers
+    const makeBtn = e.target.closest('.act-make');
+    if (makeBtn) {
+        const id = makeBtn.dataset.id;
+        const name = makeBtn.dataset.name;
         const batchName = prompt("Name this batch:", name + " - " + new Date().toLocaleDateString());
+        
         if (batchName) {
-            const snap = await getDoc(doc(db, "formulas", id));
-            const fData = snap.exists() ? snap.data() : { composition: [], baseAmount: 0 };
-            
-            await addDoc(collection(db, "batches"), {
-                formulaId: id, batchName: batchName,
-                composition: fData.composition, baseAmount: fData.baseAmount,
-                createdAt: serverTimestamp(), uid: auth.currentUser.uid
-            });
-            if (confirm("Batch started! View your batches?")) setActivePage('batches');
+            const originalText = makeBtn.innerText;
+            try {
+                makeBtn.innerText = "Mixing...";
+                makeBtn.disabled = true;
+
+                const snap = await getDoc(doc(db, "formulas", id));
+                const fData = snap.exists() ? snap.data() : {};
+                
+                await addDoc(collection(db, "batches"), {
+                    formulaId: id, 
+                    batchName: batchName,
+                    composition: fData.composition || [], 
+                    baseAmount: fData.baseAmount || 0,
+                    createdAt: serverTimestamp(), 
+                    uid: auth.currentUser.uid
+                });
+                
+                if (confirm("Batch successfully started! View your batches?")) setActivePage('batches');
+            } catch (err) {
+                console.error(err);
+                alert("Database Error: " + err.message + "\n\n(If it says Missing Permissions, your Firebase Rules are blocking you!)");
+            } finally {
+                makeBtn.innerText = originalText;
+                makeBtn.disabled = false;
+            }
         }
+        return;
     }
+
     // Edit Formula
-    if (e.target.classList.contains('act-edit')) {
-        prepareForm(e.target.dataset.id, e.target.dataset.mode);
-    }
+    const editBtn = e.target.closest('.act-edit');
+    if (editBtn) prepareForm(editBtn.dataset.id, editBtn.dataset.mode);
+
     // Delete Formula
-    if (e.target.classList.contains('act-del-form')) {
-        if (confirm("Delete this formula?")) {
-            await deleteDoc(doc(db, "formulas", e.target.dataset.id));
-            loadFeed(e.target.dataset.type);
-        }
+    const delFormBtn = e.target.closest('.act-del-form');
+    if (delFormBtn && confirm("Delete this formula?")) {
+        try {
+            await deleteDoc(doc(db, "formulas", delFormBtn.dataset.id));
+            loadFeed(delFormBtn.dataset.type);
+        } catch (err) { alert("Delete failed: " + err.message); }
     }
+
     // Delete Batch
-    if (e.target.classList.contains('act-del-batch')) {
-        if (confirm("Dispose of this batch?")) {
-            await deleteDoc(doc(db, "batches", e.target.dataset.id));
+    const delBatchBtn = e.target.closest('.act-del-batch');
+    if (delBatchBtn && confirm("Dispose of this batch?")) {
+        try {
+            await deleteDoc(doc(db, "batches", delBatchBtn.dataset.id));
             loadBatches();
-        }
+        } catch (err) { alert("Delete failed: " + err.message); }
     }
+
     // Delete Inventory
-    if (e.target.classList.contains('act-del-inv')) {
-        if (confirm("Remove from stockroom?")) {
-            await deleteDoc(doc(db, "inventory", e.target.dataset.id));
+    const delInvBtn = e.target.closest('.act-del-inv');
+    if (delInvBtn && confirm("Remove from stockroom?")) {
+        try {
+            await deleteDoc(doc(db, "inventory", delInvBtn.dataset.id));
             renderInventoryList();
-        }
+        } catch (err) { alert("Delete failed: " + err.message); }
     }
 });
 
@@ -307,47 +357,54 @@ document.body.addEventListener('click', async (e) => {
 document.getElementById('formula-form').addEventListener('input', updateFormulaStats);
 
 // ==========================================
-// INIT & STATIC LISTENERS
+// INIT & STATIC LISTENERS (Removed DOMContentLoaded wrapper to fix loading race conditions)
 // ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    onAuthStateChanged(auth, (user) => {
-        if (user) {
-            document.getElementById('sign-in-btn').style.display = 'none';
-            document.getElementById('user-info').style.display = 'flex';
-            document.getElementById('user-avatar').src = user.photoURL;
-            document.querySelector('.brand span').innerText = user.displayName.split(' ')[0].toUpperCase();
-            setActivePage('home');
-        } else {
-            document.getElementById('sign-in-btn').style.display = 'block';
-            document.getElementById('user-info').style.display = 'none';
-        }
-    });
 
-    document.getElementById('sign-in-btn').onclick = () => signInWithPopup(auth, provider);
-    document.getElementById('sign-out-btn').onclick = () => signOut(auth);
-    
-    document.getElementById('menu-btn').onclick = () => {
-        document.getElementById('drawer').classList.add('open');
-        document.getElementById('drawer-overlay').classList.add('show');
-    };
-    
-    document.getElementById('drawer-overlay').onclick = () => {
-        document.getElementById('drawer').classList.remove('open');
-        document.getElementById('drawer-overlay').classList.remove('show');
-    };
-    
-    document.querySelectorAll('.drawer-item').forEach(item => { 
-        item.onclick = () => setActivePage(item.dataset.page); 
-    });
-    
-    document.getElementById('new-perfume-btn').onclick = () => prepareForm(null, 'perfume');
-    document.getElementById('new-accord-btn').onclick = () => prepareForm(null, 'accord');
-    document.getElementById('add-row-btn').onclick = () => createRow();
-    document.getElementById('creation-type').onchange = toggleInspiredField;
+onAuthStateChanged(auth, (user) => {
+    if (user) {
+        document.getElementById('sign-in-btn').style.display = 'none';
+        document.getElementById('user-info').style.display = 'flex';
+        document.getElementById('user-avatar').src = user.photoURL;
+        document.querySelector('.brand span').innerText = user.displayName.split(' ')[0].toUpperCase();
+        setActivePage('home');
+    } else {
+        document.getElementById('sign-in-btn').style.display = 'block';
+        document.getElementById('user-info').style.display = 'none';
+    }
+});
 
-    // Save Formula
-    document.getElementById('formula-form').onsubmit = async (e) => {
-        e.preventDefault();
+document.getElementById('sign-in-btn').onclick = () => signInWithPopup(auth, provider);
+document.getElementById('sign-out-btn').onclick = () => signOut(auth);
+
+document.getElementById('menu-btn').onclick = () => {
+    document.getElementById('drawer').classList.add('open');
+    document.getElementById('drawer-overlay').classList.add('show');
+};
+
+document.getElementById('drawer-overlay').onclick = () => {
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('drawer-overlay').classList.remove('show');
+};
+
+document.querySelectorAll('.drawer-item').forEach(item => { 
+    item.onclick = () => setActivePage(item.dataset.page); 
+});
+
+document.getElementById('new-perfume-btn').onclick = () => prepareForm(null, 'perfume');
+document.getElementById('new-accord-btn').onclick = () => prepareForm(null, 'accord');
+document.getElementById('add-row-btn').onclick = () => createRow();
+document.getElementById('creation-type').onchange = toggleInspiredField;
+
+// Save Formula
+document.getElementById('formula-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const originalText = btn.innerText;
+
+    try {
+        btn.innerText = "Saving...";
+        btn.disabled = true;
+
         const rows = document.querySelectorAll('.ingredient-row');
         const composition = Array.from(rows).map(r => ({
             type: r.querySelector('.ing-type').value,
@@ -374,20 +431,42 @@ document.addEventListener('DOMContentLoaded', () => {
             await addDoc(collection(db, "formulas"), { ...fData, createdAt: serverTimestamp() });
         }
         setActivePage(fData.isAccord ? 'accords' : 'my');
-    };
+    } catch (err) {
+        console.error(err);
+        alert("Failed to save formula: " + err.message);
+    } finally {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    }
+};
 
-    // Save Inventory
-    document.getElementById('inventory-form').onsubmit = async (e) => {
-        e.preventDefault();
+// Save Inventory
+document.getElementById('inventory-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const originalText = btn.innerText;
+    
+    try {
+        btn.innerText = "Adding...";
+        btn.disabled = true;
+
         await addDoc(collection(db, "inventory"), {
-            name: document.getElementById('inv-name').value,
+            name: document.getElementById('inv-name').value.trim(),
             qty: parseFloat(document.getElementById('inv-qty').value),
             price: parseFloat(document.getElementById('inv-price').value),
             size: parseFloat(document.getElementById('inv-size').value),
             uid: auth.currentUser.uid
         });
+        
         e.target.reset();
-        renderInventoryList();
-        syncAllData();
-    };
+        await renderInventoryList();
+        await syncAllData();
+        
+    } catch (err) {
+        console.error(err);
+        alert("Database Error: " + err.message + "\n\n(If it says Missing Permissions, your Firebase Rules are blocking you!)");
+    } finally {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    }
 });
