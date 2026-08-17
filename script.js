@@ -23,24 +23,45 @@ let currentMode = "perfume";
 
 const ACCORDS = ['Citrus', 'Floral', 'Woody', 'Fresh', 'Sweet', 'Spicy', 'Gourmand', 'Animalic', 'Ozonic', 'Green', 'Resinous', 'Fruity', 'Earthy'];
 
-// --- BATCH LOGIC ---
-window.startMakeMode = async (id, name) => {
-    const batchName = prompt("Name this batch:", name + " - " + new Date().toLocaleDateString());
-    if (batchName) {
-        // Fetch original formula to capture ingredients
-        const formulaSnap = await getDoc(doc(db, "formulas", id));
-        const composition = formulaSnap.exists() ? formulaSnap.data().composition : [];
-        
-        await addDoc(collection(db, "batches"), {
-            formulaId: id,
-            batchName: batchName,
-            composition: composition, // Save the recipe snapshot
-            createdAt: serverTimestamp(),
-            uid: auth.currentUser.uid
-        });
-        alert("Batch started!");
-    }
-};
+
+// ==========================================
+// INTERNAL FUNCTIONS (Safe for module scope)
+// ==========================================
+
+function setActivePage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+    document.getElementById('page-' + pageId).style.display = 'block';
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('drawer-overlay').classList.remove('show');
+    
+    if (pageId === 'home') loadFeed('home');
+    if (pageId === 'my') loadFeed('my');
+    if (pageId === 'accords') loadFeed('accords');
+    if (pageId === 'batches') loadBatches();
+    if (pageId === 'inventory') renderInventoryList();
+}
+
+function toggleInspiredField() {
+    const box = document.getElementById('inspired-box');
+    const type = document.getElementById('creation-type').value;
+    if (box) box.style.display = type === 'Inspired' ? 'block' : 'none';
+}
+
+async function renderInventoryList() {
+    const list = document.getElementById('inventory-list');
+    if (!list) return;
+    const q = query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid));
+    const snap = await getDocs(q);
+    list.innerHTML = '';
+    snap.forEach(d => {
+        const item = d.data();
+        list.insertAdjacentHTML('beforeend', `
+            <div class="panel" style="display:flex; justify-content:space-between; align-items:center; padding:10px; margin-bottom:8px;">
+                <div><b>${item.name}</b><br><small>${item.qty}mL in stock</small></div>
+                <button onclick="deleteInventory('${d.id}')" style="color:#ef4444; border:none; background:none; font-weight:bold; cursor:pointer; font-size: 1.2rem;">&times;</button>
+            </div>`);
+    });
+}
 
 async function loadBatches() {
     const list = document.getElementById('batch-list');
@@ -49,7 +70,10 @@ async function loadBatches() {
     const snap = await getDocs(q);
     list.innerHTML = '';
     
-    if (snap.empty) list.innerHTML = '<p style="text-align:center; padding:20px;">No batches in progress.</p>';
+    if (snap.empty) {
+        list.innerHTML = '<p style="text-align:center; padding:20px;">No batches in progress.</p>';
+        return;
+    }
 
     snap.forEach(d => {
         const data = d.data();
@@ -64,14 +88,6 @@ async function loadBatches() {
     });
 }
 
-window.deleteBatch = async (id) => {
-    if(confirm("Delete this batch?")) {
-        await deleteDoc(doc(db, "batches", id));
-        loadBatches();
-    }
-};
-
-// --- CALCULATIONS ---
 function getScentProfile(comp) {
     const total = comp.reduce((sum, ing) => sum + parseFloat(ing.ml || 0), 0) || 1;
     const top = comp.filter(i => i.type === 'Top').reduce((s, i) => s + parseFloat(i.ml || 0), 0);
@@ -89,7 +105,6 @@ function calculateBatchCost(comp) {
     return total.toFixed(2);
 }
 
-// --- DATA RENDERING ---
 async function syncAllData() {
     if (!auth.currentUser) return;
     const invSnap = await getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid)));
@@ -118,8 +133,10 @@ async function loadFeed(type) {
         if ((type === 'home' && isAccord) || (type === 'my' && isAccord) || (type === 'accords' && !isAccord)) return;
 
         const comp = data.composition || [];
-        const profile = getScentProfile(comp);
         const cost = calculateBatchCost(comp);
+        
+        // Escape quotes so the HTML button doesn't break
+        const safeName = (data.name || 'Untitled').replace(/'/g, "\\'"); 
         
         container.insertAdjacentHTML('beforeend', `
             <div class="panel">
@@ -133,7 +150,7 @@ async function loadFeed(type) {
                 </div>
 
                 <div style="display:flex; gap:10px;">
-                    <button onclick="startMakeMode('${d.id}', '${data.name}')" class="primary-btn">Make</button>
+                    <button onclick="startMakeMode('${d.id}', '${safeName}')" class="primary-btn">Make</button>
                     <button onclick="editFormula('${d.id}')" class="secondary-btn">Edit</button>
                     <button onclick="deleteDocById('${d.id}', '${type}')" class="secondary-btn" style="color:#ef4444;">Delete</button>
                 </div>
@@ -141,16 +158,59 @@ async function loadFeed(type) {
     });
 }
 
-// --- SETUP & UI ---
-window.setActivePage = (pageId) => {
-    document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
-    document.getElementById('page-' + pageId).style.display = 'block';
-    document.getElementById('drawer').classList.remove('open');
-    if (pageId === 'home') loadFeed('home');
-    if (pageId === 'my') loadFeed('my');
-    if (pageId === 'accords') loadFeed('accords');
-    if (pageId === 'batches') loadBatches();
-    if (pageId === 'inventory') renderInventoryList();
+function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral' }) {
+    const container = document.getElementById('ingredient-rows-container');
+    const div = document.createElement('div');
+    div.className = 'ingredient-row';
+    div.style = "display:grid; grid-template-columns: 0.6fr 1.5fr 0.7fr 1.2fr 40px; gap:5px; margin-bottom:8px;";
+    div.innerHTML = `
+        <select class="ing-type"><option value="Top" ${data.type==='Top'?'selected':''}>T</option><option value="Heart" ${data.type==='Heart'?'selected':''}>H</option><option value="Base" ${data.type==='Base'?'selected':''}>B</option></select>
+        <input type="text" placeholder="Material" class="ing-name" value="${data.name}" required>
+        <input type="number" step="0.01" placeholder="mL" class="ing-ml" value="${data.ml}" required>
+        <select class="ing-cat">${ACCORDS.map(a => `<option value="${a}" ${data.category===a?'selected':''}>${a}</option>`).join('')}</select>
+        <button type="button" class="remove-row" style="background:#fee2e2; color:#ef4444; border:none; border-radius:8px;">&times;</button>
+    `;
+    div.querySelector('.remove-row').onclick = () => div.remove();
+    container.appendChild(div);
+}
+
+
+// ==========================================
+// GLOBAL FUNCTIONS (For inline HTML onclicks)
+// ==========================================
+
+window.startMakeMode = async (id, name) => {
+    const batchName = prompt("Name this batch:", name + " - " + new Date().toLocaleDateString());
+    if (batchName) {
+        const formulaSnap = await getDoc(doc(db, "formulas", id));
+        const composition = formulaSnap.exists() ? formulaSnap.data().composition : [];
+        
+        await addDoc(collection(db, "batches"), {
+            formulaId: id,
+            batchName: batchName,
+            composition: composition,
+            createdAt: serverTimestamp(),
+            uid: auth.currentUser.uid
+        });
+        
+        if (confirm("Batch created successfully! Do you want to view your batches now?")) {
+            setActivePage('batches');
+        }
+    }
+};
+
+window.deleteBatch = async (id) => {
+    if(confirm("Delete this batch?")) {
+        await deleteDoc(doc(db, "batches", id));
+        loadBatches();
+    }
+};
+
+window.deleteInventory = async (id) => {
+    if (confirm("Delete from stockroom?")) {
+        await deleteDoc(doc(db, "inventory", id));
+        renderInventoryList();
+    }
 };
 
 window.editFormula = async (id) => {
@@ -169,37 +229,9 @@ window.editFormula = async (id) => {
         const container = document.getElementById('ingredient-rows-container');
         container.innerHTML = '';
         (data.composition || []).forEach(item => createRow(item));
-        window.toggleInspiredField();
+        toggleInspiredField();
     }
 };
-
-window.renderInventoryList = async () => {
-    const list = document.getElementById('inventory-list');
-    if (!list) return;
-    const q = query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid));
-    const snap = await getDocs(q);
-    list.innerHTML = '';
-    snap.forEach(d => {
-        const item = d.data();
-        list.insertAdjacentHTML('beforeend', `<div class="panel" style="padding:10px; margin-bottom:8px;"><b>${item.name}</b> (${item.qty}mL)</div>`);
-    });
-};
-
-function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral' }) {
-    const container = document.getElementById('ingredient-rows-container');
-    const div = document.createElement('div');
-    div.className = 'ingredient-row';
-    div.style = "display:grid; grid-template-columns: 0.6fr 1.5fr 0.7fr 1.2fr 40px; gap:5px; margin-bottom:8px;";
-    div.innerHTML = `
-        <select class="ing-type"><option value="Top" ${data.type==='Top'?'selected':''}>T</option><option value="Heart" ${data.type==='Heart'?'selected':''}>H</option><option value="Base" ${data.type==='Base'?'selected':''}>B</option></select>
-        <input type="text" placeholder="Material" class="ing-name" value="${data.name}" required>
-        <input type="number" step="0.01" placeholder="mL" class="ing-ml" value="${data.ml}" required>
-        <select class="ing-cat">${ACCORDS.map(a => `<option value="${a}" ${data.category===a?'selected':''}>${a}</option>`).join('')}</select>
-        <button type="button" class="remove-row" style="background:#fee2e2; color:#ef4444; border:none; border-radius:8px;">&times;</button>
-    `;
-    div.querySelector('.remove-row').onclick = () => div.remove();
-    container.appendChild(div);
-}
 
 window.deleteDocById = async (id, type) => {
     if (confirm("Delete formula?")) {
@@ -208,12 +240,10 @@ window.deleteDocById = async (id, type) => {
     }
 };
 
-window.toggleInspiredField = () => {
-    const box = document.getElementById('inspired-box');
-    const type = document.getElementById('creation-type').value;
-    if (box) box.style.display = type === 'Inspired' ? 'block' : 'none';
-};
 
+// ==========================================
+// EVENT LISTENERS
+// ==========================================
 document.addEventListener('DOMContentLoaded', () => {
     onAuthStateChanged(auth, (user) => {
         if (user) {
@@ -271,14 +301,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('sign-in-btn').onclick = () => signInWithPopup(auth, provider);
     document.getElementById('sign-out-btn').onclick = () => signOut(auth);
-    document.getElementById('menu-btn').onclick = () => document.getElementById('drawer').classList.add('open');
+    
+    document.getElementById('menu-btn').onclick = () => {
+        document.getElementById('drawer').classList.add('open');
+        document.getElementById('drawer-overlay').classList.add('show');
+    };
+    
     document.getElementById('drawer-overlay').onclick = () => {
         document.getElementById('drawer').classList.remove('open');
         document.getElementById('drawer-overlay').classList.remove('show');
     };
     
-    document.querySelectorAll('.drawer-item').forEach(item => { item.onclick = () => setActivePage(item.dataset.page); });
-    document.getElementById('creation-type').onchange = window.toggleInspiredField;
+    document.querySelectorAll('.drawer-item').forEach(item => { 
+        item.onclick = () => setActivePage(item.dataset.page); 
+    });
+    
+    document.getElementById('creation-type').onchange = toggleInspiredField;
     document.getElementById('add-row-btn').onclick = () => createRow();
     
     document.getElementById('new-accord-btn').onclick = () => {
