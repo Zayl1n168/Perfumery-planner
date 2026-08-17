@@ -9,59 +9,104 @@
 <body>
 
     <nav class="navbar">
-        <button id="menu-btn">☰</button>
-        <div class="brand">PERFUMERY <span></span></div>
-        <div id="user-info" style="display:none; align-items:center; gap:10px;">
-            <img id="user-avatar" src="" style="width:30px; height:30px; border-radius:50%;">
-            <button id="sign-out-btn">Logout</button>
+        <button id="menu-btn" class="icon-btn">☰</button>
+        <div class="brand">L'ATELIER <span></span></div>
+        <div id="user-info" style="display:none; align-items:center; gap:12px;">
+            <img id="user-avatar" src="" alt="Profile">
+            <button id="sign-out-btn" class="btn-text">Logout</button>
         </div>
-        <button id="sign-in-btn">Login</button>
+        <button id="sign-in-btn" class="btn-primary">Login</button>
     </nav>
 
     <div id="drawer-overlay"></div>
     <nav id="drawer">
-        <div class="drawer-item" data-page="home">Discovery Feed</div>
-        <div class="drawer-item" data-page="my">My Notebook</div>
-        <div class="drawer-item" data-page="accords">My Accords</div>
-        <div class="drawer-item" data-page="batches">My Batches</div>
-        <div class="drawer-item" data-page="inventory">Stockroom</div>
-        <div class="drawer-item" data-page="create">Create Formula</div>
-        <button id="new-accord-btn" style="margin-top:20px; width:100%;">+ New Accord</button>
+        <div class="drawer-header">Menu</div>
+        <div class="drawer-item" data-page="home">🌍 Discovery Feed</div>
+        <div class="drawer-item" data-page="my">📓 My Notebook</div>
+        <div class="drawer-item" data-page="accords">🎵 My Accords</div>
+        <div class="drawer-item" data-page="batches">🧪 My Batches</div>
+        <div class="drawer-item" data-page="inventory">📦 Stockroom</div>
+        <hr>
+        <button id="new-perfume-btn" class="btn-primary" style="width:100%; margin-bottom:10px;">+ New Perfume</button>
+        <button id="new-accord-btn" class="btn-secondary" style="width:100%;">+ New Accord</button>
     </nav>
 
     <main>
-        <div id="page-home" class="page"><div id="cards"></div></div>
-        <div id="page-my" class="page"><div id="my-cards"></div></div>
-        <div id="page-accords" class="page"><div id="accord-list"></div></div>
-        <div id="page-batches" class="page"><div id="batch-list"></div></div>
+        <!-- Feeds & Lists -->
+        <div id="page-home" class="page"><div class="feed-header"><h2>Discovery Feed</h2><p>Public formulas from the community.</p></div><div id="cards"></div></div>
+        <div id="page-my" class="page"><div class="feed-header"><h2>My Notebook</h2><p>Your original perfumes and inspirations.</p></div><div id="my-cards"></div></div>
+        <div id="page-accords" class="page"><div class="feed-header"><h2>My Accords</h2><p>Your building blocks.</p></div><div id="accord-list"></div></div>
+        <div id="page-batches" class="page"><div class="feed-header"><h2>My Batches</h2><p>Track your maceration progress.</p></div><div id="batch-list"></div></div>
         
+        <!-- Inventory -->
         <div id="page-inventory" class="page">
+            <div class="feed-header"><h2>Stockroom</h2><p>Manage your raw materials.</p></div>
             <form id="inventory-form" class="panel">
-                <h3>Add to Stock</h3>
-                <input type="text" id="inv-name" placeholder="Material Name" required>
-                <input type="number" id="inv-qty" placeholder="Quantity (mL)" step="0.1" required>
-                <input type="number" id="inv-price" placeholder="Price ($)" step="0.01" required>
-                <input type="number" id="inv-size" placeholder="Bottle Size (mL)" step="0.1" required>
-                <button type="submit" class="primary-btn">Add Item</button>
+                <div class="grid-2">
+                    <input type="text" id="inv-name" placeholder="Material Name" required>
+                    <input type="number" id="inv-size" placeholder="Bottle Size (mL)" step="0.1" required>
+                    <input type="number" id="inv-qty" placeholder="Current Stock (mL)" step="0.1" required>
+                    <input type="number" id="inv-price" placeholder="Total Cost ($)" step="0.01" required>
+                </div>
+                <button type="submit" class="btn-primary" style="margin-top:10px;">Add to Stock</button>
             </form>
             <div id="inventory-list"></div>
         </div>
 
+        <!-- Formula Creator -->
         <div id="page-create" class="page">
+            <div class="feed-header"><h2 id="create-title">Create Formula</h2></div>
             <form id="formula-form" class="panel">
-                <input type="text" id="name" placeholder="Formula Name" required>
-                <input type="number" id="manual-base-input" placeholder="Manual Base Amount (mL)" step="0.1">
-                <select id="creation-type">
-                    <option value="Original">Original</option>
-                    <option value="Inspired">Inspired</option>
-                </select>
-                <div id="inspired-box" style="display:none;">
-                    <input type="text" id="inspired-name" placeholder="Inspired By (e.g. Creed Aventus)">
+                <input type="text" id="name" placeholder="Formula Name (e.g., Midnight Rose)" required class="input-large">
+                
+                <div class="grid-2" style="margin-top:15px;">
+                    <div>
+                        <label class="input-label">Formula Type</label>
+                        <select id="creation-type">
+                            <option value="Original">Original Creation</option>
+                            <option value="Inspired">Inspired By (Clone)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">Carrier/Base (Alcohol/Oil mL)</label>
+                        <input type="number" id="manual-base-input" placeholder="0" step="0.1">
+                    </div>
                 </div>
-                <div style="margin:10px 0;"><label><input type="checkbox" id="public-checkbox"> Make Public</label></div>
+
+                <div id="inspired-box" style="display:none; margin-top:15px;">
+                    <label class="input-label">Target Fragrance</label>
+                    <input type="text" id="inspired-name" placeholder="e.g. Creed Aventus">
+                </div>
+
+                <div class="toggle-container" style="margin-top:15px;">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="public-checkbox">
+                        <span class="slider"></span>
+                    </label>
+                    <span>Publish to Discovery Feed</span>
+                </div>
+
+                <hr style="margin:25px 0;">
+
+                <div class="stats-panel">
+                    <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
+                    <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
+                    <div class="stat-box" style="flex:2;">
+                        <span>Pyramid (T / H / B)</span>
+                        <div class="pyramid-bar">
+                            <div id="bar-t" style="width:33.3%; background:#fcd34d;"></div>
+                            <div id="bar-h" style="width:33.3%; background:#f87171;"></div>
+                            <div id="bar-b" style="width:33.3%; background:#60a5fa;"></div>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="ingredient-rows-container"></div>
-                <button type="button" id="add-row-btn" class="secondary-btn">+ Add Ingredient</button>
-                <button type="submit" class="primary-btn">Save Formula</button>
+                
+                <div class="action-row">
+                    <button type="button" id="add-row-btn" class="btn-secondary">+ Add Ingredient</button>
+                    <button type="submit" class="btn-primary">Save Formula</button>
+                </div>
             </form>
         </div>
     </main>
