@@ -46,7 +46,7 @@ async function syncAllData() {
         inventoryCache = {};
         invSnap.forEach(d => {
             const item = d.data();
-            const name = item.name || "Unknown"; // Prevents crashes from corrupted data
+            const name = item.name || "Unknown";
             inventoryCache[name.toLowerCase().trim()] = (item.price || 0) / (item.size || 1);
         });
     } catch (err) {
@@ -55,7 +55,7 @@ async function syncAllData() {
 }
 
 // ==========================================
-// FORMULA BUILDER LOGIC
+// FORMULA BUILDER & BALANCE RADAR LOGIC
 // ==========================================
 
 function toggleInspiredField() {
@@ -69,16 +69,23 @@ function updateFormulaStats() {
     let totalMl = parseFloat(document.getElementById('manual-base-input').value || 0);
     let totalCost = 0;
     let t = 0, h = 0, b = 0;
+    const accordTotals = {};
+    ACCORDS.forEach(a => accordTotals[a] = 0);
 
     rows.forEach(r => {
         const type = r.querySelector('.ing-type').value;
         const name = r.querySelector('.ing-name').value.trim().toLowerCase();
         const ml = parseFloat(r.querySelector('.ing-ml').value || 0);
+        const cat = r.querySelector('.ing-cat').value;
         
         totalMl += ml;
         if (type === 'Top') t += ml;
         if (type === 'Heart') h += ml;
         if (type === 'Base') b += ml;
+
+        if (accordTotals[cat] !== undefined) {
+            accordTotals[cat] += ml;
+        }
 
         const pricePerMl = inventoryCache[name] || 0;
         totalCost += (ml * pricePerMl);
@@ -87,15 +94,46 @@ function updateFormulaStats() {
     document.getElementById('stat-ml').innerText = totalMl.toFixed(2) + ' mL';
     document.getElementById('stat-cost').innerText = '$' + totalCost.toFixed(2);
 
+    // Olfactory Pyramid Calculation
     const pureOils = t + h + b;
     if (pureOils > 0) {
-        document.getElementById('bar-t').style.width = ((t/pureOils)*100) + '%';
-        document.getElementById('bar-h').style.width = ((h/pureOils)*100) + '%';
-        document.getElementById('bar-b').style.width = ((b/pureOils)*100) + '%';
+        const tPct = ((t/pureOils)*100).toFixed(1);
+        const hPct = ((h/pureOils)*100).toFixed(1);
+        const bPct = ((b/pureOils)*100).toFixed(1);
+
+        document.getElementById('bar-t').style.width = tPct + '%';
+        document.getElementById('bar-h').style.width = hPct + '%';
+        document.getElementById('bar-b').style.width = bPct + '%';
+        document.getElementById('pyramid-percentages').innerText = `T: ${tPct}% | H: ${hPct}% | B: ${bPct}%`;
     } else {
         document.getElementById('bar-t').style.width = '33.3%';
         document.getElementById('bar-h').style.width = '33.3%';
         document.getElementById('bar-b').style.width = '33.3%';
+        document.getElementById('pyramid-percentages').innerText = `T: 0% | H: 0% | B: 0%`;
+    }
+
+    // Accord Balance Radar Rendering
+    const radarContainer = document.getElementById('accord-radar-container');
+    radarContainer.innerHTML = '';
+    
+    // Sort accords to show highest concentration first
+    const activeAccords = Object.entries(accordTotals)
+        .filter(([_, amount]) => amount > 0)
+        .sort((a, b) => b[1] - a[1]);
+
+    if (activeAccords.length === 0) {
+        radarContainer.innerHTML = '<span style="font-size:0.8rem; color:var(--text-light); text-align:center;">Add ingredients to view accord balance distribution.</span>';
+    } else {
+        activeAccords.forEach(([acc, amount]) => {
+            const pct = pureOils > 0 ? ((amount / pureOils) * 100).toFixed(0) : 0;
+            radarContainer.insertAdjacentHTML('beforeend', `
+                <div class="radar-item">
+                    <span class="radar-label">${acc}</span>
+                    <div class="radar-track"><div class="radar-fill" style="width:${pct}%;"></div></div>
+                    <span class="radar-val">${pct}%</span>
+                </div>
+            `);
+        });
     }
 }
 
@@ -161,7 +199,7 @@ async function loadFeed(type) {
         const snap = await getDocs(q);
         container.innerHTML = '';
 
-        if(snap.empty) { container.innerHTML = '<p style="text-align:center; color:#64748b;">Nothing here yet.</p>'; return; }
+        if(snap.empty) { container.innerHTML = '<p style="text-align:center; color:var(--text-light);">Nothing here yet.</p>'; return; }
 
         snap.forEach(d => {
             const data = d.data();
@@ -212,7 +250,7 @@ async function loadFeed(type) {
                 </div>`);
         });
     } catch (err) {
-        container.innerHTML = `<p style="color:red; text-align:center;">Error loading feed: ${err.message}</p>`;
+        container.innerHTML = `<p style="color:var(--danger); text-align:center;">Error loading feed: ${err.message}</p>`;
     }
 }
 
@@ -224,7 +262,7 @@ async function loadBatches() {
         const snap = await getDocs(q);
         list.innerHTML = '';
         
-        if (snap.empty) { list.innerHTML = '<p style="text-align:center; color:#64748b;">No batches macerating.</p>'; return; }
+        if (snap.empty) { list.innerHTML = '<p style="text-align:center; color:var(--text-light);">No batches macerating.</p>'; return; }
 
         snap.forEach(d => {
             const data = d.data();
@@ -247,10 +285,11 @@ async function loadBatches() {
                 </div>`);
         });
     } catch (err) {
-        list.innerHTML = `<p style="color:red;">Error loading batches: ${err.message}</p>`;
+        list.innerHTML = `<p style="color:var(--danger);">Error loading batches: ${err.message}</p>`;
     }
 }
 
+// STOCKROOM LIST & TOTAL VALUE CALCULATOR
 async function renderInventoryList() {
     const list = document.getElementById('inventory-list');
     if (!list) return;
@@ -258,24 +297,45 @@ async function renderInventoryList() {
         const q = query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid));
         const snap = await getDocs(q);
         list.innerHTML = '';
+        
+        let totalValuation = 0;
+        let totalVolume = 0;
+        let itemCount = 0;
+
         snap.forEach(d => {
             const item = d.data();
             const name = item.name || "Unknown Material";
-            const qty = item.qty || 0;
-            const price = item.price || 0;
-            const size = item.size || 1;
+            const qty = parseFloat(item.qty || 0);
+            const price = parseFloat(item.price || 0);
+            const size = parseFloat(item.size || 1);
             
+            const costPerMl = price / size;
+            const currentStockValue = qty * costPerMl;
+
+            totalValuation += currentStockValue;
+            totalVolume += qty;
+            itemCount += 1;
+
             list.insertAdjacentHTML('beforeend', `
                 <div class="panel" style="display:flex; justify-content:space-between; align-items:center; padding:15px; margin-bottom:10px;">
                     <div>
                         <b style="font-size:1.1rem;">${name}</b><br>
-                        <small style="color:var(--text-light);">${qty} mL remaining (Cost: $${(price/size).toFixed(2)}/mL)</small>
+                        <small style="color:var(--text-light);">${qty} mL remaining ($${costPerMl.toFixed(2)}/mL)</small>
                     </div>
-                    <button class="btn-danger act-del-inv" data-id="${d.id}">&times;</button>
+                    <div style="display:flex; align-items:center; gap:15px;">
+                        <strong style="color:var(--accent);">$${currentStockValue.toFixed(2)}</strong>
+                        <button class="btn-danger act-del-inv" data-id="${d.id}">&times;</button>
+                    </div>
                 </div>`);
         });
+
+        // Update Stockroom Header Stats
+        document.getElementById('inv-stat-count').innerText = itemCount;
+        document.getElementById('inv-stat-vol').innerText = totalVolume.toFixed(1) + ' mL';
+        document.getElementById('inv-stat-val').innerText = '$' + totalValuation.toFixed(2);
+
     } catch (err) {
-        list.innerHTML = `<p style="color:red;">Error loading inventory: ${err.message}</p>`;
+        list.innerHTML = `<p style="color:var(--danger);">Error loading inventory: ${err.message}</p>`;
     }
 }
 
@@ -284,7 +344,7 @@ async function renderInventoryList() {
 // ==========================================
 document.body.addEventListener('click', async (e) => {
     
-    // MAKE BATCH FIX: Uses .closest() to ensure clicking anywhere on the button registers
+    // Make Batch
     const makeBtn = e.target.closest('.act-make');
     if (makeBtn) {
         const id = makeBtn.dataset.id;
@@ -312,7 +372,7 @@ document.body.addEventListener('click', async (e) => {
                 if (confirm("Batch successfully started! View your batches?")) setActivePage('batches');
             } catch (err) {
                 console.error(err);
-                alert("Database Error: " + err.message + "\n\n(If it says Missing Permissions, your Firebase Rules are blocking you!)");
+                alert("Database Error: " + err.message);
             } finally {
                 makeBtn.innerText = originalText;
                 makeBtn.disabled = false;
@@ -357,8 +417,22 @@ document.body.addEventListener('click', async (e) => {
 document.getElementById('formula-form').addEventListener('input', updateFormulaStats);
 
 // ==========================================
-// INIT & STATIC LISTENERS (Removed DOMContentLoaded wrapper to fix loading race conditions)
+// INIT & THEME TOGGLE LISTENERS
 // ==========================================
+
+// Dark Mode Toggle
+const themeBtn = document.getElementById('theme-toggle-btn');
+if (localStorage.getItem('theme') === 'dark') {
+    document.body.classList.add('dark-mode');
+    themeBtn.innerText = '☀️ Light';
+}
+
+themeBtn.onclick = () => {
+    document.body.classList.toggle('dark-mode');
+    const isDark = document.body.classList.contains('dark-mode');
+    localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    themeBtn.innerText = isDark ? '☀️ Light' : '🌙 Dark';
+};
 
 onAuthStateChanged(auth, (user) => {
     if (user) {
@@ -464,7 +538,7 @@ document.getElementById('inventory-form').addEventListener('submit', async (e) =
         
     } catch (err) {
         console.error(err);
-        alert("Database Error: " + err.message + "\n\n(If it says Missing Permissions, your Firebase Rules are blocking you!)");
+        alert("Database Error: " + err.message);
     } finally {
         btn.innerText = originalText;
         btn.disabled = false;
