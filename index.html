@@ -9,13 +9,18 @@
 <body>
 
     <nav class="navbar">
-        <button id="menu-btn" class="icon-btn">☰</button>
-        <div class="brand">L'ATELIER <span></span></div>
-        <div id="user-info" style="display:none; align-items:center; gap:12px;">
-            <img id="user-avatar" src="" alt="Profile">
-            <button id="sign-out-btn" class="btn-text">Logout</button>
+        <div style="display:flex; align-items:center; gap:10px;">
+            <button id="menu-btn" class="icon-btn">☰</button>
+            <div class="brand">L'ATELIER <span></span></div>
         </div>
-        <button id="sign-in-btn" class="btn-primary">Login</button>
+        <div style="display:flex; align-items:center; gap:12px;">
+            <button id="theme-toggle-btn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">🌙 Dark</button>
+            <div id="user-info" style="display:none; align-items:center; gap:12px;">
+                <img id="user-avatar" src="" alt="Profile">
+                <button id="sign-out-btn" class="btn-text">Logout</button>
+            </div>
+            <button id="sign-in-btn" class="btn-primary">Login</button>
+        </div>
     </nav>
 
     <div id="drawer-overlay"></div>
@@ -38,9 +43,16 @@
         <div id="page-accords" class="page"><div class="feed-header"><h2>My Accords</h2><p>Your building blocks.</p></div><div id="accord-list"></div></div>
         <div id="page-batches" class="page"><div class="feed-header"><h2>My Batches</h2><p>Track your maceration progress.</p></div><div id="batch-list"></div></div>
         
-        <!-- Inventory -->
+        <!-- Inventory / Stockroom -->
         <div id="page-inventory" class="page">
-            <div class="feed-header"><h2>Stockroom</h2><p>Manage your raw materials.</p></div>
+            <div class="feed-header"><h2>Stockroom</h2><p>Manage raw materials and track total valuation.</p></div>
+            
+            <div class="stats-panel" style="margin-bottom:20px;">
+                <div class="stat-box"><span>Total Items</span><strong id="inv-stat-count">0</strong></div>
+                <div class="stat-box"><span>Stock Volume</span><strong id="inv-stat-vol">0 mL</strong></div>
+                <div class="stat-box"><span>Collection Value</span><strong id="inv-stat-val" style="color:var(--accent);">$0.00</strong></div>
+            </div>
+
             <form id="inventory-form" class="panel">
                 <div class="grid-2">
                     <input type="text" id="inv-name" placeholder="Material Name" required>
@@ -88,16 +100,28 @@
 
                 <hr style="margin:25px 0;">
 
-                <div class="stats-panel">
-                    <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
-                    <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
-                    <div class="stat-box" style="flex:2;">
-                        <span>Pyramid (T / H / B)</span>
-                        <div class="pyramid-bar">
-                            <div id="bar-t" style="width:33.3%; background:#fcd34d;"></div>
-                            <div id="bar-h" style="width:33.3%; background:#f87171;"></div>
-                            <div id="bar-b" style="width:33.3%; background:#60a5fa;"></div>
+                <!-- Olfactory Balance & Radar Panel -->
+                <div class="stats-panel" style="flex-direction:column; gap:15px;">
+                    <div style="display:flex; justify-content:space-between; width:100%;">
+                        <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
+                        <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
+                    </div>
+                    
+                    <div style="width:100%;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:bold; color:var(--text-light); margin-bottom:4px;">
+                            <span>PYRAMID BREAKDOWN</span>
+                            <span id="pyramid-percentages">T: 0% | H: 0% | B: 0%</span>
                         </div>
+                        <div class="pyramid-bar">
+                            <div id="bar-t" style="width:33.3%; background:#fcd34d;" title="Top Notes"></div>
+                            <div id="bar-h" style="width:33.3%; background:#f87171;" title="Heart Notes"></div>
+                            <div id="bar-b" style="width:33.3%; background:#60a5fa;" title="Base Notes"></div>
+                        </div>
+                    </div>
+
+                    <div style="width:100%;">
+                        <span style="font-size:0.75rem; font-weight:bold; color:var(--text-light); display:block; margin-bottom:8px;">ACCORD BALANCE RADAR</span>
+                        <div id="accord-radar-container" class="radar-container"></div>
                     </div>
                 </div>
 
