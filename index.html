@@ -3,137 +3,226 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Perfumery Planner</title>
+    <title>L'Atelier — Perfumery Planner</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+    <!-- ============ TOPBAR ============ -->
     <nav class="navbar">
-        <div style="display:flex; align-items:center; gap:10px;">
-            <button id="menu-btn" class="icon-btn">☰</button>
-            <div class="brand">L'ATELIER <span></span></div>
+        <div class="nav-left">
+            <button id="hamburger-btn" class="icon-btn" aria-label="Open menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+            </button>
+            <div class="brand"><span class="brand-mark">✦</span>L'Atelier<span class="brand-user" id="brand-user" style="display:none;"></span></div>
         </div>
-        <div style="display:flex; align-items:center; gap:12px;">
-            <button id="theme-toggle-btn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">🌙 Dark</button>
-            <div id="user-info" style="display:none; align-items:center; gap:12px;">
-                <img id="user-avatar" src="" alt="Profile">
-                <button id="sign-out-btn" class="btn-text">Logout</button>
+        <div class="nav-right">
+            <button id="theme-toggle-btn" class="icon-btn" aria-label="Toggle dark mode">
+                <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/></svg>
+            </button>
+            <div id="user-info" style="display:none; align-items:center; gap:10px;">
+                <img id="user-avatar" src="" alt="Your profile photo">
+                <button id="sign-out-btn" class="btn-text">Sign out</button>
             </div>
-            <button id="sign-in-btn" class="btn-primary">Login</button>
+            <button id="sign-in-btn" class="btn-primary">Sign in</button>
         </div>
     </nav>
 
     <div id="drawer-overlay"></div>
-    <nav id="drawer">
-        <div class="drawer-header">Menu</div>
-        <div class="drawer-item" data-page="home">🌍 Discovery Feed</div>
-        <div class="drawer-item" data-page="my">📓 My Notebook</div>
-        <div class="drawer-item" data-page="accords">🎵 My Accords</div>
-        <div class="drawer-item" data-page="batches">🧪 My Batches</div>
-        <div class="drawer-item" data-page="inventory">📦 Stockroom</div>
-        <hr>
-        <button id="new-perfume-btn" class="btn-primary" style="width:100%; margin-bottom:10px;">+ New Perfume</button>
-        <button id="new-accord-btn" class="btn-secondary" style="width:100%;">+ New Accord</button>
-    </nav>
 
-    <main>
-        <!-- Feeds & Lists -->
-        <div id="page-home" class="page"><div class="feed-header"><h2>Discovery Feed</h2><p>Public formulas from the community.</p></div><div id="cards"></div></div>
-        <div id="page-my" class="page"><div class="feed-header"><h2>My Notebook</h2><p>Your original perfumes and inspirations.</p></div><div id="my-cards"></div></div>
-        <div id="page-accords" class="page"><div class="feed-header"><h2>My Accords</h2><p>Your building blocks.</p></div><div id="accord-list"></div></div>
-        <div id="page-batches" class="page"><div class="feed-header"><h2>My Batches</h2><p>Track your maceration progress.</p></div><div id="batch-list"></div></div>
-        
-        <!-- Inventory / Stockroom -->
-        <div id="page-inventory" class="page">
-            <div class="feed-header"><h2>Stockroom</h2><p>Manage raw materials and track total valuation.</p></div>
-            
-            <div class="stats-panel" style="margin-bottom:20px;">
-                <div class="stat-box"><span>Total Items</span><strong id="inv-stat-count">0</strong></div>
-                <div class="stat-box"><span>Stock Volume</span><strong id="inv-stat-vol">0 mL</strong></div>
-                <div class="stat-box"><span>Collection Value</span><strong id="inv-stat-val" style="color:var(--accent);">$0.00</strong></div>
+    <div class="app-shell">
+        <!-- ============ SIDEBAR / DRAWER ============ -->
+        <nav id="drawer">
+            <div class="drawer-header">Navigate</div>
+            <ul class="nav-list">
+                <li><button class="drawer-item" data-page="home">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+                    Discovery Feed</button></li>
+                <li><button class="drawer-item" data-page="my">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2"/><line x1="9" y1="8" x2="14" y2="8"/></svg>
+                    My Notebook</button></li>
+                <li><button class="drawer-item" data-page="accords">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="10" r="5.5"/><circle cx="15" cy="14" r="5.5"/></svg>
+                    My Accords</button></li>
+                <li><button class="drawer-item" data-page="batches">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3h4"/><path d="M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 6.9 21h10.2a1.6 1.6 0 0 0 1.4-2.5L13 9V3"/><line x1="8.5" y1="15" x2="15.5" y2="15"/></svg>
+                    My Batches</button></li>
+                <li><button class="drawer-item" data-page="inventory">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/><line x1="12" y1="12" x2="12" y2="20"/></svg>
+                    Stockroom</button></li>
+            </ul>
+            <hr>
+            <div class="drawer-cta">
+                <button id="new-perfume-btn" class="btn-primary btn-block">+ New Perfume</button>
+                <button id="new-accord-btn" class="btn-secondary btn-block">+ New Accord</button>
             </div>
+        </nav>
 
-            <form id="inventory-form" class="panel">
-                <div class="grid-2">
-                    <input type="text" id="inv-name" placeholder="Material Name" required>
-                    <input type="number" id="inv-size" placeholder="Bottle Size (mL)" step="0.1" required>
-                    <input type="number" id="inv-qty" placeholder="Current Stock (mL)" step="0.1" required>
-                    <input type="number" id="inv-price" placeholder="Total Cost ($)" step="0.01" required>
-                </div>
-                <button type="submit" class="btn-primary" style="margin-top:10px;">Add to Stock</button>
-            </form>
-            <div id="inventory-list"></div>
-        </div>
+        <main>
+            <div class="page-wrap">
 
-        <!-- Formula Creator -->
-        <div id="page-create" class="page">
-            <div class="feed-header"><h2 id="create-title">Create Formula</h2></div>
-            <form id="formula-form" class="panel">
-                <input type="text" id="name" placeholder="Formula Name (e.g., Midnight Rose)" required class="input-large">
-                
-                <div class="grid-2" style="margin-top:15px;">
-                    <div>
-                        <label class="input-label">Formula Type</label>
-                        <select id="creation-type">
-                            <option value="Original">Original Creation</option>
-                            <option value="Inspired">Inspired By (Clone)</option>
-                        </select>
+                <!-- Discovery -->
+                <div id="page-home" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Community</div>
+                        <h2>Discovery Feed</h2>
+                        <p>Public formulas shared by other perfumers.</p>
                     </div>
-                    <div>
-                        <label class="input-label">Carrier/Base (Alcohol/Oil mL)</label>
-                        <input type="number" id="manual-base-input" placeholder="0" step="0.1">
+                    <div class="toolbar"><input type="text" id="search-home" placeholder="Search public formulas…"></div>
+                    <div id="cards"></div>
+                </div>
+
+                <!-- My Notebook -->
+                <div id="page-my" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Your work</div>
+                        <h2>My Notebook</h2>
+                        <p>Your original perfumes and inspirations.</p>
                     </div>
+                    <div class="toolbar"><input type="text" id="search-my" placeholder="Search your formulas…"></div>
+                    <div id="my-cards"></div>
                 </div>
 
-                <div id="inspired-box" style="display:none; margin-top:15px;">
-                    <label class="input-label">Target Fragrance</label>
-                    <input type="text" id="inspired-name" placeholder="e.g. Creed Aventus">
-                </div>
-
-                <div class="toggle-container" style="margin-top:15px;">
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="public-checkbox">
-                        <span class="slider"></span>
-                    </label>
-                    <span>Publish to Discovery Feed</span>
-                </div>
-
-                <hr style="margin:25px 0;">
-
-                <!-- Olfactory Balance & Radar Panel -->
-                <div class="stats-panel" style="flex-direction:column; gap:15px;">
-                    <div style="display:flex; justify-content:space-between; width:100%;">
-                        <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
-                        <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
+                <!-- Accords -->
+                <div id="page-accords" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Building blocks</div>
+                        <h2>My Accords</h2>
+                        <p>Reusable blends you can fold into future formulas.</p>
                     </div>
-                    
-                    <div style="width:100%;">
-                        <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:bold; color:var(--text-light); margin-bottom:4px;">
-                            <span>PYRAMID BREAKDOWN</span>
-                            <span id="pyramid-percentages">T: 0% | H: 0% | B: 0%</span>
+                    <div class="toolbar"><input type="text" id="search-accords" placeholder="Search accords…"></div>
+                    <div id="accord-list"></div>
+                </div>
+
+                <!-- Batches -->
+                <div id="page-batches" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">In progress</div>
+                        <h2>My Batches</h2>
+                        <p>Track maceration, cure time, and notes.</p>
+                    </div>
+                    <div class="toolbar"><input type="text" id="search-batches" placeholder="Search batches…"></div>
+                    <div id="batch-list"></div>
+                </div>
+
+                <!-- Stockroom -->
+                <div id="page-inventory" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Materials</div>
+                        <h2>Stockroom</h2>
+                        <p>Manage raw materials and track collection value.</p>
+                    </div>
+
+                    <div class="stats-panel">
+                        <div class="stat-box"><span>Total Items</span><strong id="inv-stat-count">0</strong></div>
+                        <div class="stat-box"><span>Stock Volume</span><strong id="inv-stat-vol">0 mL</strong></div>
+                        <div class="stat-box"><span>Collection Value</span><strong id="inv-stat-val" style="color:var(--accent);">$0.00</strong></div>
+                    </div>
+
+                    <form id="inventory-form" class="panel">
+                        <div class="grid-2">
+                            <div class="field"><input type="text" id="inv-name" placeholder="Material name" required></div>
+                            <div class="field"><input type="number" id="inv-size" placeholder="Bottle size (mL)" step="0.1" required></div>
+                            <div class="field"><input type="number" id="inv-qty" placeholder="Current stock (mL)" step="0.1" required></div>
+                            <div class="field"><input type="number" id="inv-price" placeholder="Total cost ($)" step="0.01" required></div>
                         </div>
-                        <div class="pyramid-bar">
-                            <div id="bar-t" style="width:33.3%; background:#fcd34d;" title="Top Notes"></div>
-                            <div id="bar-h" style="width:33.3%; background:#f87171;" title="Heart Notes"></div>
-                            <div id="bar-b" style="width:33.3%; background:#60a5fa;" title="Base Notes"></div>
+                        <div class="field">
+                            <input type="number" id="inv-lowstock" placeholder="Low-stock alert at (mL) — optional" step="0.1">
                         </div>
-                    </div>
-
-                    <div style="width:100%;">
-                        <span style="font-size:0.75rem; font-weight:bold; color:var(--text-light); display:block; margin-bottom:8px;">ACCORD BALANCE RADAR</span>
-                        <div id="accord-radar-container" class="radar-container"></div>
-                    </div>
+                        <button type="submit" class="btn-primary">Add to Stock</button>
+                    </form>
+                    <div class="toolbar"><input type="text" id="search-inventory" placeholder="Search materials…"></div>
+                    <div id="inventory-list"></div>
                 </div>
 
-                <div id="ingredient-rows-container"></div>
-                
-                <div class="action-row">
-                    <button type="button" id="add-row-btn" class="btn-secondary">+ Add Ingredient</button>
-                    <button type="submit" class="btn-primary">Save Formula</button>
+                <!-- Formula Creator -->
+                <div id="page-create" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow" id="create-eyebrow">Formula</div>
+                        <h2 id="create-title">Create Formula</h2>
+                    </div>
+                    <form id="formula-form" class="panel">
+                        <input type="text" id="name" placeholder="Formula name (e.g. Midnight Rose)" required class="input-large">
+
+                        <div class="grid-2" style="margin-top:16px;">
+                            <div>
+                                <label class="input-label">Formula Type</label>
+                                <select id="creation-type">
+                                    <option value="Original">Original Creation</option>
+                                    <option value="Inspired">Inspired By (Clone)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="input-label">Carrier / Base (mL)</label>
+                                <input type="number" id="manual-base-input" placeholder="0" step="0.1">
+                            </div>
+                        </div>
+
+                        <div id="inspired-box" style="display:none; margin-top:14px;">
+                            <label class="input-label">Target Fragrance</label>
+                            <input type="text" id="inspired-name" placeholder="e.g. Creed Aventus">
+                        </div>
+
+                        <div class="toggle-container" style="margin-top:16px;">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="public-checkbox">
+                                <span class="slider"></span>
+                            </label>
+                            <span>Publish to Discovery Feed</span>
+                        </div>
+
+                        <hr>
+
+                        <div class="stats-panel" style="flex-direction:column; align-items:stretch; gap:18px;">
+                            <div style="display:flex; justify-content:space-between; width:100%; flex-wrap:wrap; gap:14px;">
+                                <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
+                                <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
+                            </div>
+
+                            <div style="width:100%;">
+                                <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); margin-bottom:6px; text-transform:uppercase;">
+                                    <span>Pyramid Breakdown</span>
+                                    <span id="pyramid-percentages">T 0% · H 0% · B 0%</span>
+                                </div>
+                                <div class="pyramid-bar">
+                                    <div id="bar-t" style="width:33.3%; background:#C9A646;" title="Top Notes"></div>
+                                    <div id="bar-h" style="width:33.3%; background:#B3452E;" title="Heart Notes"></div>
+                                    <div id="bar-b" style="width:33.3%; background:#4C6B8A;" title="Base Notes"></div>
+                                </div>
+                                <div class="pyramid-legend"><span class="lg-t">Top</span><span class="lg-h">Heart</span><span class="lg-b">Base</span></div>
+                            </div>
+
+                            <div style="width:100%;">
+                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accord Compass</div>
+                                <div id="accord-radar-container" class="compass-wrap"></div>
+                            </div>
+                        </div>
+
+                        <div id="ingredient-rows-container"></div>
+
+                        <div class="action-row">
+                            <button type="button" id="add-row-btn" class="btn-secondary">+ Add Ingredient</button>
+                            <button type="submit" class="btn-primary">Save Formula</button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- FAB -->
+    <div id="fab-root">
+        <div class="fab-menu" id="fab-menu">
+            <button class="btn-secondary" id="fab-new-perfume">+ New Perfume</button>
+            <button class="btn-secondary" id="fab-new-accord">+ New Accord</button>
         </div>
-    </main>
+        <button id="fab-btn" aria-label="Create new">+</button>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-root"></div>
 
     <script type="module" src="script.js"></script>
 </body>
