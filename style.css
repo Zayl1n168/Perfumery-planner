@@ -434,3 +434,37 @@ body.dark-mode .toast { color: #14120C; }
     .page-wrap { padding: 20px 14px 100px; }
     .stats-panel { gap: 14px 24px; }
 }
+
+/* ==========================================================
+   ADDED: DASHBOARD, NOTES-ONLY, CONCENTRATION TAG, IMPORT/EXPORT
+   ========================================================== */
+.specimen-tag-left {
+    position: absolute; top: -1px; left: 18px;
+    background: var(--surface-sunken); color: var(--text-main);
+    border: 1px solid var(--border); border-top: none;
+    font-family: var(--font-mono); font-size: 0.62rem; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 5px 10px 4px; border-radius: 0 0 6px 6px;
+}
+
+.badge-neutral { background: var(--surface-sunken); color: var(--text-light); border: 1px solid var(--border); }
+
+.compass-card { max-width: 190px; margin: 0 auto 6px; }
+.card-body-row { display: flex; flex-direction: column; gap: 4px; }
+
+.recipe-tier { padding: 5px 0; font-size: 0.9rem; }
+.recipe-tier b { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-light); display: inline-block; width: 56px; }
+
+.privacy-note { margin-top: 12px; font-size: 0.82rem; color: var(--text-light); font-style: italic; border-left: 2px solid var(--border); padding-left: 10px; }
+
+.notebook-toolbar-actions { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+.section-title { font-family: var(--font-display); font-weight: 600; font-size: 1.2rem; margin: 0 0 12px; }
+.dash-section { margin-bottom: 30px; }
+.dash-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; margin-bottom: 8px; gap: 12px; }
+.dash-row .dash-meta { font-family: var(--font-mono); font-size: 0.76rem; color: var(--text-light); }
+
+@media (max-width: 640px) {
+    .compass-card { max-width: 160px; }
+}

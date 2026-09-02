@@ -197,6 +197,7 @@ function setActivePage(pageId) {
     document.querySelectorAll('.drawer-item').forEach(i => i.classList.toggle('active', i.dataset.page === pageId));
     closeFabMenu();
 
+    if (pageId === 'dashboard') loadDashboard();
     if (pageId === 'home') loadFeed('home');
     if (pageId === 'my') loadFeed('my');
     if (pageId === 'accords') loadFeed('accords');
@@ -308,6 +309,31 @@ function toggleInspiredField() {
     box.style.display = type === 'Inspired' ? 'block' : 'none';
 }
 
+function toggleVisibilityChoice() {
+    const box = document.getElementById('visibility-choice');
+    box.style.display = document.getElementById('public-checkbox').checked ? 'block' : 'none';
+}
+
+function setVisibilityChip(value) {
+    document.querySelectorAll('#visibility-chip-row .chip-option').forEach(chip => {
+        chip.classList.toggle('selected', chip.dataset.vis === value);
+    });
+}
+
+function getSelectedVisibility() {
+    const selected = document.querySelector('#visibility-chip-row .chip-option.selected');
+    return selected ? selected.dataset.vis : 'full';
+}
+
+document.getElementById('public-checkbox').addEventListener('change', toggleVisibilityChoice);
+document.querySelectorAll('#visibility-chip-row .chip-option').forEach(chip => {
+    chip.addEventListener('click', () => setVisibilityChip(chip.dataset.vis));
+});
+
+function toggleConcentrationRow() {
+    document.getElementById('concentration-bottle-row').style.display = currentMode === 'accord' ? 'none' : 'grid';
+}
+
 function updateFormulaStats() {
     const rows = document.querySelectorAll('.ingredient-row');
     let totalMl = parseFloat(document.getElementById('manual-base-input').value || 0);
@@ -330,8 +356,10 @@ function updateFormulaStats() {
         totalCost += (ml * (inventoryCache[name] || 0));
     });
 
+    const bottleCost = parseFloat(document.getElementById('bottle-cost-input').value || 0);
     document.getElementById('stat-ml').innerText = totalMl.toFixed(2) + ' mL';
     document.getElementById('stat-cost').innerText = '$' + totalCost.toFixed(2);
+    document.getElementById('stat-allin').innerText = '$' + (totalCost + bottleCost).toFixed(2);
 
     const pureOils = t + h + b;
     if (pureOils > 0) {
@@ -379,6 +407,7 @@ async function prepareForm(id, mode) {
     document.getElementById('create-title').innerText = id ? "Edit Formula" : (mode === 'accord' ? "New Accord" : "New Perfume");
     document.getElementById('formula-form').reset();
     document.getElementById('ingredient-rows-container').innerHTML = '';
+    setVisibilityChip('full');
 
     if (id) {
         const snap = await getDoc(doc(db, "formulas", id));
@@ -389,12 +418,17 @@ async function prepareForm(id, mode) {
             document.getElementById('creation-type').value = data.creationType || 'Original';
             document.getElementById('inspired-name').value = data.inspiredName || '';
             document.getElementById('public-checkbox').checked = data.public || false;
+            document.getElementById('concentration-select').value = data.concentration || '';
+            document.getElementById('bottle-cost-input').value = data.bottleCost || '';
+            setVisibilityChip(data.publicVisibility || 'full');
             (data.composition || []).forEach(item => createRow(item));
         }
     } else {
         createRow();
     }
     toggleInspiredField();
+    toggleVisibilityChoice();
+    toggleConcentrationRow();
     await syncAllData();
     updateFormulaStats();
 }
@@ -428,32 +462,60 @@ function renderFeedCards(containerId, docsArr, type, term) {
         const isAccord = data.isAccord === true;
         const comp = data.composition || [];
         const baseMl = parseFloat(data.baseAmount || 0);
-        let totalCost = 0;
+        const bottleCost = parseFloat(data.bottleCost || 0);
+        let ingredientCost = 0;
         comp.forEach(c => {
             const ml = parseFloat(c.ml || 0);
             const nm = (c.name || "").toLowerCase().trim();
-            totalCost += (ml * (inventoryCache[nm] || 0));
+            ingredientCost += (ml * (inventoryCache[nm] || 0));
         });
         const { totals, pureOils } = computeAccordTotals(comp);
         const safeName = (data.name || 'Untitled').replace(/'/g, "\\'");
         const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
         const isOwner = auth.currentUser && auth.currentUser.uid === data.uid;
+        const restricted = !isOwner && data.public && data.publicVisibility === 'notes';
+
+        const tags = `
+            ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : '')}
+            ${data.concentration && !isAccord ? `<div class="specimen-tag-left">${data.concentration}</div>` : ''}
+        `;
+
+        if (restricted) {
+            const byTier = { Top: [], Heart: [], Base: [] };
+            comp.forEach(c => { if (byTier[c.type]) byTier[c.type].push(c.name); });
+            container.insertAdjacentHTML('beforeend', `
+                <div class="panel">
+                    ${tags}
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title">${data.name || "Untitled"}</h3>
+                            <div class="card-sub">${typeLabel}</div>
+                        </div>
+                    </div>
+                    <div class="recipe-list" style="margin-top:14px;">
+                        ${['Top','Heart','Base'].map(tier => byTier[tier].length ? `<div class="recipe-tier"><b>${tier}</b>${byTier[tier].join(', ')}</div>` : '').join('')}
+                    </div>
+                    <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
+                </div>`);
+            return;
+        }
 
         container.insertAdjacentHTML('beforeend', `
             <div class="panel">
-                ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : '')}
+                ${tags}
                 <div class="card-head">
                     <div>
                         <h3 class="card-title">${data.name || "Untitled"}</h3>
                         <div class="card-sub">${typeLabel}</div>
                     </div>
                     <div class="card-figures">
-                        <strong>$${totalCost.toFixed(2)}</strong>
+                        <strong>$${ingredientCost.toFixed(2)}</strong>
                         <small>${(pureOils + baseMl).toFixed(2)} mL total</small>
+                        ${bottleCost > 0 ? `<small>All-in: $${(ingredientCost + bottleCost).toFixed(2)}</small>` : ''}
                     </div>
                 </div>
                 <div class="card-body-row">
-                    ${pureOils > 0 ? buildAccordCompass(totals, pureOils, true) : ''}
+                    ${pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : ''}
                     <div class="recipe-list">
                         ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
                         ${comp.map(c => `<div class="recipe-item"><span>${c.type ? c.type.charAt(0) : '-'} — ${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
@@ -630,6 +692,167 @@ async function renderInventoryList() {
         list.innerHTML = `<div class="error-state">Couldn't load the stockroom: ${err.message}</div>`;
     }
 }
+
+// ==========================================
+// DASHBOARD
+// ==========================================
+async function loadDashboard() {
+    const batchesEl = document.getElementById('dash-batches');
+    const lowStockEl = document.getElementById('dash-lowstock');
+    const recentEl = document.getElementById('dash-recent');
+    batchesEl.innerHTML = skeletonHTML(1);
+    lowStockEl.innerHTML = skeletonHTML(1);
+    recentEl.innerHTML = skeletonHTML(1);
+
+    try {
+        const [batchSnap, invSnap, formSnap] = await Promise.all([
+            getDocs(query(collection(db, "batches"), where("uid", "==", auth.currentUser.uid))),
+            getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid))),
+            getDocs(query(collection(db, "formulas"), where("uid", "==", auth.currentUser.uid)))
+        ]);
+
+        // Batches nearing ready: macerating, has a target, within 3 days or overdue
+        const nearing = [];
+        batchSnap.forEach(d => {
+            const data = d.data();
+            if ((data.status || 'macerating') === 'bottled' || !data.targetDays) return;
+            const created = data.createdAt ? data.createdAt.toDate() : new Date();
+            const diffDays = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
+            const daysLeft = data.targetDays - diffDays;
+            if (daysLeft <= 3) nearing.push({ id: d.id, name: data.batchName, diffDays, targetDays: data.targetDays, daysLeft });
+        });
+        nearing.sort((a, b) => a.daysLeft - b.daysLeft);
+        batchesEl.innerHTML = nearing.length ? nearing.map(b => `
+            <div class="panel dash-row">
+                <div><b>${b.name || 'Unnamed Batch'}</b></div>
+                <span class="dash-meta">${b.daysLeft <= 0 ? 'Ready now' : `Ready in ${b.daysLeft}d`} · Day ${b.diffDays} of ${b.targetDays}</span>
+            </div>`).join('') : emptyStateHTML('🧪', 'No batches nearing their cure target.');
+
+        // Low stock
+        const low = [];
+        invSnap.forEach(d => {
+            const data = d.data();
+            if (data.lowStock && (data.qty || 0) <= data.lowStock) low.push({ id: d.id, name: data.name, qty: data.qty });
+        });
+        lowStockEl.innerHTML = low.length ? low.map(i => `
+            <div class="panel dash-row">
+                <div><b>${i.name}</b></div>
+                <span class="badge badge-low">${i.qty} mL left</span>
+            </div>`).join('') : emptyStateHTML('📦', 'Nothing running low.');
+
+        // Recent formulas (client-sorted, no index required)
+        const forms = [];
+        formSnap.forEach(d => {
+            const data = d.data();
+            const ts = data.updatedAt || data.createdAt;
+            forms.push({ id: d.id, data, sortKey: ts ? ts.toMillis() : 0 });
+        });
+        forms.sort((a, b) => b.sortKey - a.sortKey);
+        const recent = forms.slice(0, 5);
+        recentEl.innerHTML = recent.length ? recent.map(f => `
+            <div class="panel dash-row">
+                <div><b>${f.data.name || 'Untitled'}</b></div>
+                <span class="badge badge-neutral">${f.data.isAccord ? 'Accord' : 'Perfume'}</span>
+            </div>`).join('') : emptyStateHTML('📓', 'No formulas yet — start your first one.');
+
+    } catch (err) {
+        batchesEl.innerHTML = `<div class="error-state">Couldn't load dashboard: ${err.message}</div>`;
+        lowStockEl.innerHTML = ''; recentEl.innerHTML = '';
+    }
+}
+
+// ==========================================
+// IMPORT / EXPORT
+// ==========================================
+function importPickerModal(formulasArr) {
+    return new Promise((resolve) => {
+        const body = openModal({
+            title: 'Import Formulas',
+            desc: `Found ${formulasArr.length} formula${formulasArr.length === 1 ? '' : 's'} in this file. Choose which to bring into your notebook.`,
+            bodyHTML: `
+                <button type="button" class="btn-text" id="import-select-all">Select / deselect all</button>
+                <div id="import-list" style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                    ${formulasArr.map((f, i) => `
+                        <label style="display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+                            <input type="checkbox" class="import-check" data-idx="${i}" checked style="width:auto;">
+                            <span style="flex:1;"><b>${f.name || 'Untitled'}</b> <span style="color:var(--text-light); font-size:0.78rem;">(${(f.composition||[]).length} ingredients)</span></span>
+                            <span class="badge badge-neutral">${f.isAccord ? 'Accord' : 'Perfume'}</span>
+                        </label>`).join('')}
+                </div>
+            `,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
+                { label: 'Import Selected', className: 'btn-primary', onClick: () => {
+                    const checked = Array.from(body.querySelectorAll('.import-check:checked')).map(c => formulasArr[parseInt(c.dataset.idx, 10)]);
+                    closeModal();
+                    resolve(checked);
+                }}
+            ]
+        });
+        let allSelected = true;
+        body.querySelector('#import-select-all').onclick = () => {
+            allSelected = !allSelected;
+            body.querySelectorAll('.import-check').forEach(c => c.checked = allSelected);
+        };
+    });
+}
+
+document.getElementById('export-btn').onclick = async () => {
+    if (!auth.currentUser) return;
+    try {
+        const snap = await getDocs(query(collection(db, "formulas"), where("uid", "==", auth.currentUser.uid)));
+        const formulas = [];
+        snap.forEach(d => {
+            const data = d.data();
+            formulas.push({
+                name: data.name, baseAmount: data.baseAmount || 0, creationType: data.creationType || 'Original',
+                inspiredName: data.inspiredName || '', isAccord: data.isAccord === true, composition: data.composition || [],
+                concentration: data.concentration || '', bottleCost: data.bottleCost || 0
+            });
+        });
+        if (!formulas.length) { toast('Nothing to export yet.', 'error'); return; }
+        const blob = new Blob([JSON.stringify({ source: "L'Atelier", exportedAt: new Date().toISOString(), formulas }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `latelier-export-${new Date().toISOString().slice(0,10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+        toast(`Exported ${formulas.length} formula${formulas.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+        toast('Export failed: ' + err.message, 'error');
+    }
+};
+
+document.getElementById('import-btn').onclick = () => document.getElementById('import-file-input').click();
+
+document.getElementById('import-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const formulasArr = Array.isArray(parsed) ? parsed : parsed.formulas;
+        if (!Array.isArray(formulasArr) || !formulasArr.length) { toast('No formulas found in that file.', 'error'); return; }
+
+        const selected = await importPickerModal(formulasArr);
+        if (!selected || !selected.length) return;
+
+        for (const f of selected) {
+            await addDoc(collection(db, "formulas"), {
+                name: f.name || 'Untitled', baseAmount: parseFloat(f.baseAmount || 0), creationType: f.creationType || 'Original',
+                inspiredName: f.inspiredName || '', isAccord: f.isAccord === true, composition: f.composition || [],
+                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0),
+                uid: auth.currentUser.uid, public: false, publicVisibility: 'full', createdAt: serverTimestamp()
+            });
+        }
+        toast(`Imported ${selected.length} formula${selected.length === 1 ? '' : 's'}.`);
+        loadFeed('my'); loadFeed('accords');
+    } catch (err) {
+        toast("Couldn't read that file: " + err.message, 'error');
+    }
+});
 
 // ==========================================
 // SEARCH WIRING
@@ -817,7 +1040,7 @@ onAuthStateChanged(auth, (user) => {
         const brandUser = document.getElementById('brand-user');
         brandUser.innerText = user.displayName.split(' ')[0].toUpperCase();
         brandUser.style.display = 'inline';
-        setActivePage('home');
+        setActivePage('dashboard');
     } else {
         document.getElementById('sign-in-btn').style.display = 'block';
         document.getElementById('user-info').style.display = 'none';
@@ -876,6 +1099,9 @@ document.getElementById('formula-form').onsubmit = async (e) => {
             composition,
             uid: auth.currentUser.uid,
             public: document.getElementById('public-checkbox').checked,
+            publicVisibility: getSelectedVisibility(),
+            concentration: currentMode === 'accord' ? '' : document.getElementById('concentration-select').value,
+            bottleCost: currentMode === 'accord' ? 0 : parseFloat(document.getElementById('bottle-cost-input').value || 0),
             updatedAt: serverTimestamp()
         };
 

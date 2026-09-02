@@ -36,6 +36,9 @@
         <nav id="drawer">
             <div class="drawer-header">Navigate</div>
             <ul class="nav-list">
+                <li><button class="drawer-item" data-page="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>
+                    Dashboard</button></li>
                 <li><button class="drawer-item" data-page="home">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
                     Discovery Feed</button></li>
@@ -62,6 +65,30 @@
         <main>
             <div class="page-wrap">
 
+                <!-- Dashboard -->
+                <div id="page-dashboard" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Overview</div>
+                        <h2>Dashboard</h2>
+                        <p>What needs your attention today.</p>
+                    </div>
+
+                    <div class="dash-section">
+                        <h3 class="section-title">Batches Nearing Ready</h3>
+                        <div id="dash-batches"></div>
+                    </div>
+
+                    <div class="dash-section">
+                        <h3 class="section-title">Low Stock</h3>
+                        <div id="dash-lowstock"></div>
+                    </div>
+
+                    <div class="dash-section">
+                        <h3 class="section-title">Recent Formulas</h3>
+                        <div id="dash-recent"></div>
+                    </div>
+                </div>
+
                 <!-- Discovery -->
                 <div id="page-home" class="page">
                     <div class="feed-header">
@@ -79,6 +106,11 @@
                         <div class="eyebrow">Your work</div>
                         <h2>My Notebook</h2>
                         <p>Your original perfumes and inspirations.</p>
+                    </div>
+                    <div class="notebook-toolbar-actions">
+                        <button id="export-btn" class="btn-secondary">Export All</button>
+                        <button id="import-btn" class="btn-secondary">Import Formulas</button>
+                        <input type="file" id="import-file-input" accept="application/json" class="visually-hidden">
                     </div>
                     <div class="toolbar"><input type="text" id="search-my" placeholder="Search your formulas…"></div>
                     <div id="my-cards"></div>
@@ -164,6 +196,24 @@
                             <input type="text" id="inspired-name" placeholder="e.g. Creed Aventus">
                         </div>
 
+                        <div class="grid-2" id="concentration-bottle-row" style="margin-top:14px;">
+                            <div id="concentration-field">
+                                <label class="input-label">Concentration (optional)</label>
+                                <select id="concentration-select">
+                                    <option value="">Not specified</option>
+                                    <option value="Extrait">Parfum / Extrait</option>
+                                    <option value="EDP">Eau de Parfum (EDP)</option>
+                                    <option value="EDT">Eau de Toilette (EDT)</option>
+                                    <option value="EDC">Eau de Cologne (EDC)</option>
+                                    <option value="EDF">Eau Fraîche</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="input-label">Bottle / Packaging Cost ($, optional)</label>
+                                <input type="number" id="bottle-cost-input" placeholder="0.00" step="0.01">
+                            </div>
+                        </div>
+
                         <div class="toggle-container" style="margin-top:16px;">
                             <label class="toggle-switch">
                                 <input type="checkbox" id="public-checkbox">
@@ -172,12 +222,21 @@
                             <span>Publish to Discovery Feed</span>
                         </div>
 
+                        <div id="visibility-choice" style="display:none; margin-top:12px;">
+                            <label class="input-label">What should others see?</label>
+                            <div class="chip-row" id="visibility-chip-row">
+                                <button type="button" class="chip-option selected" data-vis="full">Full formula (amounts)</button>
+                                <button type="button" class="chip-option" data-vis="notes">Notes only (like Fragrantica)</button>
+                            </div>
+                        </div>
+
                         <hr>
 
                         <div class="stats-panel" style="flex-direction:column; align-items:stretch; gap:18px;">
                             <div style="display:flex; justify-content:space-between; width:100%; flex-wrap:wrap; gap:14px;">
                                 <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
-                                <div class="stat-box"><span>Formula Cost</span><strong id="stat-cost">$0.00</strong></div>
+                                <div class="stat-box"><span>Ingredient Cost</span><strong id="stat-cost">$0.00</strong></div>
+                                <div class="stat-box"><span>All-In Cost</span><strong id="stat-allin">$0.00</strong></div>
                             </div>
 
                             <div style="width:100%;">
