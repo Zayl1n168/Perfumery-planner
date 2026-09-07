@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
-import { initializeFirestore, collection, addDoc, query, where, getDocs, serverTimestamp, deleteDoc, doc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+import { initializeFirestore, collection, addDoc, query, where, getDocs, serverTimestamp, deleteDoc, doc, updateDoc, getDoc, Timestamp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAe2qcNrIGYBh8VW_rp8ASRi1G6tkqUZMA",
@@ -17,13 +17,23 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
 // --- STATE ---
-let inventoryCache = {};        // name -> price per mL, for cost lookups
+let inventoryCache = {};        // name -> price per mL, for cost lookups (owned stock)
+let wishlistCache = {};         // name -> price per mL, for cost lookups (planned/not-yet-owned)
+let inventoryNameSet = new Set();
+let wishlistNameSet = new Set();
 let inventoryItemsCache = [];   // raw inventory docs, for search/render
+let wishlistItemsCache = [];    // raw wishlist docs, for search/render
 let feedCaches = { home: [], my: [], accords: [] };
 let batchesCache = [];
 let editFormulaId = null;
 let currentMode = "perfume";
-const ACCORDS = ['Citrus', 'Floral', 'Woody', 'Fresh', 'Sweet', 'Spicy', 'Gourmand', 'Animalic', 'Ozonic', 'Green', 'Resinous', 'Fruity', 'Earthy'];
+const ACCORDS = [
+    'Aldehydic', 'Amber', 'Animalic', 'Aquatic', 'Aromatic', 'Balsamic', 'Boozy', 'Chocolate',
+    'Citrus', 'Coconut', 'Coffee', 'Earthy', 'Floral', 'Fresh', 'Fruity', 'Gourmand', 'Green',
+    'Herbal', 'Honey', 'Leather', 'Marine', 'Metallic', 'Mossy', 'Musky', 'Nutty', 'Oriental',
+    'Ozonic', 'Powdery', 'Resinous', 'Rummy', 'Salty', 'Smoky', 'Soapy', 'Spicy', 'Sweet',
+    'Tobacco', 'Tropical', 'Vanilla', 'Warm Spicy', 'White Floral', 'Woody'
+];
 
 // ==========================================
 // TOAST
@@ -87,16 +97,21 @@ function confirmModal(message, confirmLabel = 'Confirm') {
     });
 }
 
-// New batch modal: name + optional cure duration
+// New batch modal: name + start date + optional cure duration
 function newBatchModal(defaultName) {
+    const today = new Date().toISOString().slice(0, 10);
     return new Promise((resolve) => {
         const body = openModal({
             title: 'Start a Batch',
-            desc: 'Name this batch and, if you know it, set a target cure time so you can track maceration progress.',
+            desc: 'Name this batch and, if you know it, set a target cure time so you can track maceration progress. Backdate the start if this batch has already been macerating a while.',
             bodyHTML: `
                 <div class="field">
                     <label class="input-label">Batch Name</label>
                     <input type="text" id="modal-batch-name" value="${defaultName.replace(/"/g, '&quot;')}">
+                </div>
+                <div class="field">
+                    <label class="input-label">Start Date</label>
+                    <input type="date" id="modal-batch-date" value="${today}" max="${today}">
                 </div>
                 <div class="field">
                     <label class="input-label">Target Cure Time (optional)</label>
@@ -111,10 +126,11 @@ function newBatchModal(defaultName) {
                 { label: 'Start Batch', className: 'btn-primary', onClick: () => {
                     const name = document.getElementById('modal-batch-name').value.trim();
                     if (!name) { toast('Give your batch a name first.', 'error'); return; }
+                    const startDate = document.getElementById('modal-batch-date').value || today;
                     const selected = body.querySelector('.chip-option.selected');
                     const days = selected ? parseInt(selected.dataset.days, 10) : 0;
                     closeModal();
-                    resolve({ name, targetDays: days || null });
+                    resolve({ name, startDate, targetDays: days || null });
                 }}
             ]
         });
@@ -123,6 +139,68 @@ function newBatchModal(defaultName) {
                 body.querySelectorAll('.chip-option').forEach(c => c.classList.remove('selected'));
                 chip.classList.add('selected');
             };
+        });
+    });
+}
+
+// Log a past batch with no associated formula (predates the app / no digital record)
+function logPastBatchModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    return new Promise((resolve) => {
+        const body = openModal({
+            title: 'Log a Past Batch',
+            desc: "For batches you made before tracking them here — no formula record required.",
+            bodyHTML: `
+                <div class="field">
+                    <label class="input-label">Batch Name</label>
+                    <input type="text" id="modal-past-name" placeholder="e.g. Summer Amber, First Try">
+                </div>
+                <div class="field">
+                    <label class="input-label">Start Date</label>
+                    <input type="date" id="modal-past-date" value="${today}" max="${today}">
+                </div>
+                <div class="field">
+                    <label class="input-label">Current Status</label>
+                    <div class="chip-row" id="past-status-row">
+                        <button type="button" class="chip-option" data-status="macerating">Still Macerating</button>
+                        <button type="button" class="chip-option selected" data-status="bottled">Already Bottled</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="input-label">Target Cure Time (optional, if still macerating)</label>
+                    <div class="chip-row" id="past-cure-row">
+                        ${[7, 14, 30, 60, 90].map(d => `<button type="button" class="chip-option" data-days="${d}">${d} days</button>`).join('')}
+                        <button type="button" class="chip-option" data-days="0">No target</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="input-label">Notes (optional)</label>
+                    <textarea id="modal-past-notes" placeholder="What's in it, how it's evolved, anything you remember…"></textarea>
+                </div>
+            `,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
+                { label: 'Log Batch', className: 'btn-primary', onClick: () => {
+                    const name = document.getElementById('modal-past-name').value.trim();
+                    if (!name) { toast('Give your batch a name first.', 'error'); return; }
+                    const startDate = document.getElementById('modal-past-date').value || today;
+                    const statusChip = body.querySelector('#past-status-row .chip-option.selected');
+                    const cureChip = body.querySelector('#past-cure-row .chip-option.selected');
+                    const notes = document.getElementById('modal-past-notes').value.trim();
+                    closeModal();
+                    resolve({
+                        name, startDate, notes,
+                        status: statusChip ? statusChip.dataset.status : 'bottled',
+                        targetDays: cureChip ? (parseInt(cureChip.dataset.days, 10) || null) : null
+                    });
+                }}
+            ]
+        });
+        body.querySelectorAll('#past-status-row .chip-option').forEach(chip => {
+            chip.onclick = () => { body.querySelectorAll('#past-status-row .chip-option').forEach(c => c.classList.remove('selected')); chip.classList.add('selected'); };
+        });
+        body.querySelectorAll('#past-cure-row .chip-option').forEach(chip => {
+            chip.onclick = () => { body.querySelectorAll('#past-cure-row .chip-option').forEach(c => c.classList.remove('selected')); chip.classList.add('selected'); };
         });
     });
 }
@@ -203,21 +281,37 @@ function setActivePage(pageId) {
     if (pageId === 'accords') loadFeed('accords');
     if (pageId === 'batches') loadBatches();
     if (pageId === 'inventory') renderInventoryList();
+    if (pageId === 'wishlist') renderWishlistList();
 }
 
 async function syncAllData() {
     if (!auth.currentUser) return;
     try {
-        const invSnap = await getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid)));
-        inventoryCache = {};
+        const [invSnap, wishSnap] = await Promise.all([
+            getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid))),
+            getDocs(query(collection(db, "wishlist"), where("uid", "==", auth.currentUser.uid)))
+        ]);
+        inventoryCache = {}; inventoryNameSet = new Set();
         invSnap.forEach(d => {
             const item = d.data();
-            const name = item.name || "Unknown";
-            inventoryCache[name.toLowerCase().trim()] = (item.price || 0) / (item.size || 1);
+            const name = (item.name || "Unknown").toLowerCase().trim();
+            inventoryCache[name] = (item.price || 0) / (item.size || 1);
+            inventoryNameSet.add(name);
+        });
+        wishlistCache = {}; wishlistNameSet = new Set();
+        wishSnap.forEach(d => {
+            const item = d.data();
+            const name = (item.name || "Unknown").toLowerCase().trim();
+            wishlistCache[name] = (item.price || 0) / (item.size || 1);
+            wishlistNameSet.add(name);
         });
     } catch (err) {
-        console.error("Failed to sync inventory cache:", err);
+        console.error("Failed to sync inventory/wishlist cache:", err);
     }
+}
+
+function priceForMaterial(name) {
+    return inventoryCache[name] || wishlistCache[name] || 0;
 }
 
 function skeletonHTML(n = 2) {
@@ -236,15 +330,17 @@ function emptyStateHTML(icon, message) {
 // ACCORD COMPASS (signature radial chart)
 // ==========================================
 function buildAccordCompass(accordTotals, pureOils, mini = false) {
+    const activeAccords = ACCORDS.filter(a => (accordTotals[a] || 0) > 0);
+    if (!activeAccords.length || pureOils <= 0) return '';
+
     const size = 280, center = 140, maxR = mini ? 110 : 95, labelR = 118;
-    const n = ACCORDS.length;
+    const n = activeAccords.length;
     const angleStep = (Math.PI * 2) / n;
     const startAngle = -Math.PI / 2;
 
-    const pts = ACCORDS.map((acc, i) => {
-        const pct = pureOils > 0 ? ((accordTotals[acc] || 0) / pureOils) * 100 : 0;
-        return { acc, pct, angle: startAngle + i * angleStep };
-    });
+    const pts = activeAccords.map((acc, i) => ({
+        acc, pct: (accordTotals[acc] / pureOils) * 100, angle: startAngle + i * angleStep
+    }));
 
     const rings = mini ? '' : [0.25, 0.5, 0.75, 1].map(f =>
         `<circle cx="${center}" cy="${center}" r="${(maxR * f).toFixed(1)}" class="compass-ring" />`
@@ -263,7 +359,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
 
     const polygonPoints = dataPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-    const dots = mini ? '' : dataPoints.filter(p => p.pct > 0).map(p =>
+    const dots = mini ? '' : dataPoints.map(p =>
         `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" class="compass-dot" />`
     ).join('');
 
@@ -273,8 +369,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
         let anchor = 'middle';
         if (Math.cos(p.angle) > 0.35) anchor = 'start';
         else if (Math.cos(p.angle) < -0.35) anchor = 'end';
-        const active = p.pct > 0;
-        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" class="compass-label ${active ? 'active' : ''}" dominant-baseline="middle">${p.acc}</text>`;
+        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" class="compass-label active" dominant-baseline="middle">${p.acc}</text>`;
     }).join('');
 
     const svg = `<svg viewBox="0 0 ${size} ${size}" class="${mini ? 'compass-mini' : 'compass-svg'}" preserveAspectRatio="xMidYMid meet">
@@ -283,10 +378,34 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
 
     if (mini) return svg;
 
-    const top = pts.filter(p => p.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 4);
-    const legend = top.length ? `<div class="compass-legend">${top.map(p => `<span class="compass-chip">${p.acc} <b>${p.pct.toFixed(0)}%</b></span>`).join('')}</div>` : '';
+    const top = [...pts].sort((a, b) => b.pct - a.pct).slice(0, 4);
+    const legend = `<div class="compass-legend">${top.map(p => `<span class="compass-chip">${p.acc} <b>${p.pct.toFixed(0)}%</b></span>`).join('')}</div>`;
 
     return `<div class="compass-wrap">${svg}${legend}</div>`;
+}
+
+function groupCategoriesByTier(comp) {
+    const byTier = { Top: new Set(), Heart: new Set(), Base: new Set() };
+    comp.forEach(c => { if (byTier[c.type]) byTier[c.type].add(c.category); });
+    return { Top: [...byTier.Top], Heart: [...byTier.Heart], Base: [...byTier.Base] };
+}
+
+function tierCategoryHTML(comp) {
+    const grouped = groupCategoriesByTier(comp);
+    const rows = ['Top', 'Heart', 'Base'].map(tier => grouped[tier].length
+        ? `<div class="recipe-tier"><b>${tier}</b>${grouped[tier].join(', ')}</div>` : '').join('');
+    return rows || '<div class="recipe-tier" style="color:var(--text-light);">No notes logged yet.</div>';
+}
+
+function ingredientRowsHTML(comp, baseMl) {
+    const rows = [];
+    if (baseMl > 0) rows.push(`<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>`);
+    comp.forEach(c => {
+        const nm = (c.name || '').toLowerCase().trim();
+        const planned = !inventoryNameSet.has(nm) && wishlistNameSet.has(nm);
+        rows.push(`<div class="recipe-item"><span>${c.type ? c.type.charAt(0) : '-'} — ${c.name}${planned ? ' <span class="badge badge-neutral" style="font-size:0.58rem; padding:2px 6px;">planned</span>' : ''}</span><b>${c.ml} mL</b></div>`);
+    });
+    return rows.join('');
 }
 
 function computeAccordTotals(comp) {
@@ -353,7 +472,7 @@ function updateFormulaStats() {
         if (type === 'Base') b += ml;
         if (accordTotals[cat] !== undefined) accordTotals[cat] += ml;
 
-        totalCost += (ml * (inventoryCache[name] || 0));
+        totalCost += (ml * priceForMaterial(name));
     });
 
     const bottleCost = parseFloat(document.getElementById('bottle-cost-input').value || 0);
@@ -443,6 +562,7 @@ function matchesSearch(name, term) {
 function renderFeedCards(containerId, docsArr, type, term) {
     const container = document.getElementById(containerId);
     const filtered = docsArr.filter(d => matchesSearch(d.data.name, term));
+    const defaultView = type === 'home' ? 'notes' : 'ingredients';
 
     if (!docsArr.length) {
         container.innerHTML = emptyStateHTML('🌿', type === 'home'
@@ -467,13 +587,14 @@ function renderFeedCards(containerId, docsArr, type, term) {
         comp.forEach(c => {
             const ml = parseFloat(c.ml || 0);
             const nm = (c.name || "").toLowerCase().trim();
-            ingredientCost += (ml * (inventoryCache[nm] || 0));
+            ingredientCost += (ml * priceForMaterial(nm));
         });
         const { totals, pureOils } = computeAccordTotals(comp);
         const safeName = (data.name || 'Untitled').replace(/'/g, "\\'");
         const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
         const isOwner = auth.currentUser && auth.currentUser.uid === data.uid;
         const restricted = !isOwner && data.public && data.publicVisibility === 'notes';
+        const compassHTML = pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : '';
 
         const tags = `
             ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : '')}
@@ -481,8 +602,6 @@ function renderFeedCards(containerId, docsArr, type, term) {
         `;
 
         if (restricted) {
-            const byTier = { Top: [], Heart: [], Base: [] };
-            comp.forEach(c => { if (byTier[c.type]) byTier[c.type].push(c.name); });
             container.insertAdjacentHTML('beforeend', `
                 <div class="panel">
                     ${tags}
@@ -492,8 +611,9 @@ function renderFeedCards(containerId, docsArr, type, term) {
                             <div class="card-sub">${typeLabel}</div>
                         </div>
                     </div>
-                    <div class="recipe-list" style="margin-top:14px;">
-                        ${['Top','Heart','Base'].map(tier => byTier[tier].length ? `<div class="recipe-tier"><b>${tier}</b>${byTier[tier].join(', ')}</div>` : '').join('')}
+                    <div class="card-body-row">
+                        ${compassHTML}
+                        <div class="recipe-list">${tierCategoryHTML(comp)}</div>
                     </div>
                     <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
                 </div>`);
@@ -514,12 +634,14 @@ function renderFeedCards(containerId, docsArr, type, term) {
                         ${bottleCost > 0 ? `<small>All-in: $${(ingredientCost + bottleCost).toFixed(2)}</small>` : ''}
                     </div>
                 </div>
+                <div class="view-toggle chip-row">
+                    <button type="button" class="chip-option view-chip ${defaultView === 'notes' ? 'selected' : ''}" data-view="notes">Notes</button>
+                    <button type="button" class="chip-option view-chip ${defaultView === 'ingredients' ? 'selected' : ''}" data-view="ingredients">Ingredients</button>
+                </div>
                 <div class="card-body-row">
-                    ${pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : ''}
-                    <div class="recipe-list">
-                        ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
-                        ${comp.map(c => `<div class="recipe-item"><span>${c.type ? c.type.charAt(0) : '-'} — ${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
-                    </div>
+                    ${compassHTML}
+                    <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${tierCategoryHTML(comp)}</div>
+                    <div class="recipe-list view-panel view-ingredients ${defaultView === 'ingredients' ? 'active' : ''}">${ingredientRowsHTML(comp, baseMl)}</div>
                 </div>
                 <div class="action-row">
                     ${isOwner ? `
@@ -590,6 +712,7 @@ function renderBatchCards(term) {
                     <div>
                         <h3 class="batch-title">${data.batchName || "Unnamed Batch"}</h3>
                         <span class="badge ${isBottled ? 'badge-bottled' : 'badge-macerating'}">${isBottled ? 'Bottled' : `Macerating · Day ${diffDays}`}</span>
+                        ${!data.formulaId ? '<span class="badge badge-manual">Manually Logged</span>' : ''}
                     </div>
                 </div>
 
@@ -598,10 +721,12 @@ function renderBatchCards(term) {
                     <div class="progress-label"><span>Day ${diffDays} of ${targetDays}</span><span>${pct}%</span></div>
                 ` : ''}
 
-                <div class="recipe-list" style="margin-top:14px;">
-                    ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
-                    ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
-                </div>
+                ${(comp.length || baseMl > 0) ? `
+                    <div class="recipe-list" style="margin-top:14px;">
+                        ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
+                        ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
+                    </div>
+                ` : ''}
 
                 ${data.notes ? `<div class="batch-notes">${data.notes}</div>` : ''}
 
@@ -854,6 +979,86 @@ document.getElementById('import-file-input').addEventListener('change', async (e
     }
 });
 
+// WISHLIST LIST (planned / not-yet-owned materials)
+function renderWishlistRows(term) {
+    const list = document.getElementById('wishlist-list');
+    const filtered = wishlistItemsCache.filter(i => matchesSearch(i.data.name, term));
+
+    document.getElementById('wish-stat-count').innerText = wishlistItemsCache.length;
+
+    if (!wishlistItemsCache.length) {
+        list.innerHTML = emptyStateHTML('⭐', 'Nothing on your wishlist yet — add materials you\'re planning to buy.');
+        return;
+    }
+    if (!filtered.length) {
+        list.innerHTML = emptyStateHTML('🔍', `Nothing matches "${term}".`);
+        return;
+    }
+
+    list.innerHTML = '';
+    filtered.forEach(({ id, data }) => {
+        const price = parseFloat(data.price || 0);
+        const size = parseFloat(data.size || 1);
+        const costPerMl = price / size;
+
+        list.insertAdjacentHTML('beforeend', `
+            <div class="panel inv-row">
+                <div>
+                    <b>${data.name || "Unknown Material"}</b><br>
+                    <span class="inv-meta">${size} mL bottle · $${costPerMl.toFixed(2)}/mL est.</span>
+                </div>
+                <div class="inv-right">
+                    <div class="inv-actions">
+                        <button class="btn-secondary act-edit-wish" data-id="${id}" aria-label="Edit wishlist item">Edit</button>
+                        <button class="btn-danger act-del-wish" data-id="${id}" aria-label="Remove wishlist item">&times;</button>
+                    </div>
+                </div>
+            </div>`);
+    });
+}
+
+async function renderWishlistList() {
+    const list = document.getElementById('wishlist-list');
+    if (!list) return;
+    list.innerHTML = skeletonHTML(2);
+    try {
+        const q = query(collection(db, "wishlist"), where("uid", "==", auth.currentUser.uid));
+        const snap = await getDocs(q);
+        wishlistItemsCache = [];
+        snap.forEach(d => wishlistItemsCache.push({ id: d.id, data: d.data() }));
+        const searchInput = document.getElementById('search-wishlist');
+        renderWishlistRows(searchInput ? searchInput.value : '');
+    } catch (err) {
+        list.innerHTML = `<div class="error-state">Couldn't load the wishlist: ${err.message}</div>`;
+    }
+}
+
+function editWishlistModal(item) {
+    return new Promise((resolve) => {
+        openModal({
+            title: 'Edit Wishlist Item',
+            bodyHTML: `
+                <div class="field"><label class="input-label">Material Name</label><input type="text" id="modal-wish-name" value="${(item.name || '').replace(/"/g,'&quot;')}"></div>
+                <div class="grid-2">
+                    <div class="field"><label class="input-label">Bottle Size (mL)</label><input type="number" id="modal-wish-size" value="${item.size}" step="0.1"></div>
+                    <div class="field"><label class="input-label">Estimated Cost ($)</label><input type="number" id="modal-wish-price" value="${item.price}" step="0.01"></div>
+                </div>
+            `,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
+                { label: 'Save Changes', className: 'btn-primary', onClick: () => {
+                    resolve({
+                        name: document.getElementById('modal-wish-name').value.trim(),
+                        size: parseFloat(document.getElementById('modal-wish-size').value || 0),
+                        price: parseFloat(document.getElementById('modal-wish-price').value || 0)
+                    });
+                    closeModal();
+                }}
+            ]
+        });
+    });
+}
+
 // ==========================================
 // SEARCH WIRING
 // ==========================================
@@ -862,11 +1067,23 @@ document.getElementById('search-my').addEventListener('input', (e) => renderFeed
 document.getElementById('search-accords').addEventListener('input', (e) => renderFeedCards('accord-list', feedCaches.accords, 'accords', e.target.value));
 document.getElementById('search-batches').addEventListener('input', (e) => renderBatchCards(e.target.value));
 document.getElementById('search-inventory').addEventListener('input', (e) => renderInventoryRows(e.target.value));
+document.getElementById('search-wishlist').addEventListener('input', (e) => renderWishlistRows(e.target.value));
 
 // ==========================================
 // BULLETPROOF EVENT DELEGATION
 // ==========================================
 document.body.addEventListener('click', async (e) => {
+
+    // Notes / Ingredients view toggle
+    const viewChip = e.target.closest('.view-chip');
+    if (viewChip) {
+        const panel = viewChip.closest('.panel');
+        panel.querySelectorAll('.view-chip').forEach(c => c.classList.remove('selected'));
+        viewChip.classList.add('selected');
+        const view = viewChip.dataset.view;
+        panel.querySelectorAll('.view-panel').forEach(p => p.classList.toggle('active', p.classList.contains('view-' + view)));
+        return;
+    }
 
     // Make Batch
     const makeBtn = e.target.closest('.act-make');
@@ -889,7 +1106,7 @@ document.body.addEventListener('click', async (e) => {
                     status: 'macerating',
                     targetDays: result.targetDays,
                     notes: '',
-                    createdAt: serverTimestamp(),
+                    createdAt: Timestamp.fromDate(new Date(result.startDate + 'T12:00:00')),
                     uid: auth.currentUser.uid
                 });
                 toast(`"${result.name}" is now macerating.`);
@@ -990,7 +1207,62 @@ document.body.addEventListener('click', async (e) => {
         }
         return;
     }
+
+    // Edit Wishlist
+    const editWishBtn = e.target.closest('.act-edit-wish');
+    if (editWishBtn) {
+        const id = editWishBtn.dataset.id;
+        const entry = wishlistItemsCache.find(i => i.id === id);
+        if (!entry) return;
+        const result = await editWishlistModal(entry.data);
+        if (result) {
+            try {
+                await updateDoc(doc(db, "wishlist", id), result);
+                toast('Wishlist item updated.');
+                await renderWishlistList();
+                await syncAllData();
+            } catch (err) { toast("Update failed: " + err.message, 'error'); }
+        }
+        return;
+    }
+
+    // Delete Wishlist
+    const delWishBtn = e.target.closest('.act-del-wish');
+    if (delWishBtn) {
+        const ok = await confirmModal('Remove this item from your wishlist?', 'Remove Item');
+        if (ok) {
+            try {
+                await deleteDoc(doc(db, "wishlist", delWishBtn.dataset.id));
+                toast('Removed from wishlist.');
+                renderWishlistList();
+                await syncAllData();
+            } catch (err) { toast("Delete failed: " + err.message, 'error'); }
+        }
+        return;
+    }
 });
+
+document.getElementById('log-past-batch-btn').onclick = async () => {
+    const result = await logPastBatchModal();
+    if (!result) return;
+    try {
+        await addDoc(collection(db, "batches"), {
+            formulaId: null,
+            batchName: result.name,
+            composition: [],
+            baseAmount: 0,
+            status: result.status,
+            targetDays: result.targetDays,
+            notes: result.notes,
+            createdAt: Timestamp.fromDate(new Date(result.startDate + 'T12:00:00')),
+            uid: auth.currentUser.uid
+        });
+        toast(`Logged "${result.name}".`);
+        loadBatches();
+    } catch (err) {
+        toast("Couldn't log the batch: " + err.message, 'error');
+    }
+};
 
 document.getElementById('formula-form').addEventListener('input', updateFormulaStats);
 
@@ -1146,6 +1418,37 @@ document.getElementById('inventory-form').addEventListener('submit', async (e) =
         e.target.reset();
         toast('Added to stock.');
         await renderInventoryList();
+        await syncAllData();
+
+    } catch (err) {
+        console.error(err);
+        toast("Database Error: " + err.message, 'error');
+    } finally {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    }
+});
+
+// Save Wishlist Item
+document.getElementById('wishlist-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const originalText = btn.innerText;
+
+    try {
+        btn.innerText = "Adding…";
+        btn.disabled = true;
+
+        await addDoc(collection(db, "wishlist"), {
+            name: document.getElementById('wish-name').value.trim(),
+            size: parseFloat(document.getElementById('wish-size').value),
+            price: parseFloat(document.getElementById('wish-price').value),
+            uid: auth.currentUser.uid
+        });
+
+        e.target.reset();
+        toast('Added to wishlist.');
+        await renderWishlistList();
         await syncAllData();
 
     } catch (err) {

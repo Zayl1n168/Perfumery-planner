@@ -468,3 +468,11 @@ body.dark-mode .toast { color: #14120C; }
 @media (max-width: 640px) {
     .compass-card { max-width: 160px; }
 }
+
+/* ==========================================================
+   ADDED: VIEW TOGGLE, WISHLIST, MANUAL BATCH
+   ========================================================== */
+.view-toggle { margin: 14px 0 10px; }
+.view-panel { display: none; }
+.view-panel.active { display: block; }
+.badge-manual { background: var(--surface-sunken); color: var(--text-light); border: 1px solid var(--border); }

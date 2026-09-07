@@ -54,6 +54,9 @@
                 <li><button class="drawer-item" data-page="inventory">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/><line x1="12" y1="12" x2="12" y2="20"/></svg>
                     Stockroom</button></li>
+                <li><button class="drawer-item" data-page="wishlist">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 4.5l1.9 4 4.4.5-3.2 3 .9 4.3-4-2.2-4 2.2.9-4.3-3.2-3 4.4-.5z"/></svg>
+                    Wishlist</button></li>
             </ul>
             <hr>
             <div class="drawer-cta">
@@ -134,6 +137,9 @@
                         <h2>My Batches</h2>
                         <p>Track maceration, cure time, and notes.</p>
                     </div>
+                    <div class="notebook-toolbar-actions">
+                        <button id="log-past-batch-btn" class="btn-secondary">+ Log Past Batch</button>
+                    </div>
                     <div class="toolbar"><input type="text" id="search-batches" placeholder="Search batches…"></div>
                     <div id="batch-list"></div>
                 </div>
@@ -166,6 +172,30 @@
                     </form>
                     <div class="toolbar"><input type="text" id="search-inventory" placeholder="Search materials…"></div>
                     <div id="inventory-list"></div>
+                </div>
+
+                <!-- Wishlist -->
+                <div id="page-wishlist" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Planning</div>
+                        <h2>Wishlist</h2>
+                        <p>Estimated pricing for materials you don't own yet — used to project a formula's cost before you buy.</p>
+                    </div>
+
+                    <div class="stats-panel">
+                        <div class="stat-box"><span>Planned Items</span><strong id="wish-stat-count">0</strong></div>
+                    </div>
+
+                    <form id="wishlist-form" class="panel">
+                        <div class="grid-2">
+                            <div class="field"><input type="text" id="wish-name" placeholder="Material name" required></div>
+                            <div class="field"><input type="number" id="wish-size" placeholder="Bottle size (mL)" step="0.1" required></div>
+                            <div class="field"><input type="number" id="wish-price" placeholder="Estimated total cost ($)" step="0.01" required></div>
+                        </div>
+                        <button type="submit" class="btn-primary">Add to Wishlist</button>
+                    </form>
+                    <div class="toolbar"><input type="text" id="search-wishlist" placeholder="Search wishlist…"></div>
+                    <div id="wishlist-list"></div>
                 </div>
 
                 <!-- Formula Creator -->
