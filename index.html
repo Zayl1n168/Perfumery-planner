@@ -18,6 +18,10 @@
             <div class="brand"><span class="brand-mark">✦</span>L'Atelier<span class="brand-user" id="brand-user" style="display:none;"></span></div>
         </div>
         <div class="nav-right">
+            <div class="unit-switch" role="group" aria-label="Measurement unit" title="mg uses each material's density (set in Stockroom or Wishlist; defaults to 1 g/mL)">
+                <button type="button" id="unit-ml" class="unit-opt active">mL</button>
+                <button type="button" id="unit-mg" class="unit-opt">mg</button>
+            </div>
             <button id="theme-toggle-btn" class="icon-btn" aria-label="Toggle dark mode">
                 <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/></svg>
             </button>
@@ -70,11 +74,12 @@
 
                 <!-- Dashboard -->
                 <div id="page-dashboard" class="page">
-                    <div class="feed-header">
-                        <div class="eyebrow">Overview</div>
-                        <h2>Dashboard</h2>
-                        <p>What needs your attention today.</p>
+                    <div class="dash-hero">
+                        <div class="eyebrow" id="dash-hero-date">Overview</div>
+                        <h2 id="dash-hero-title">Dashboard</h2>
+                        <p>Here's what needs your attention today.</p>
                     </div>
+                    <div class="stat-tiles" id="dash-tiles"></div>
 
                     <div class="dash-section">
                         <h3 class="section-title">Batches Nearing Ready</h3>
@@ -152,21 +157,22 @@
                         <p>Manage raw materials and track collection value.</p>
                     </div>
 
-                    <div class="stats-panel">
+                    <div class="stat-tiles">
                         <div class="stat-box"><span>Total Items</span><strong id="inv-stat-count">0</strong></div>
-                        <div class="stat-box"><span>Stock Volume</span><strong id="inv-stat-vol">0 mL</strong></div>
+                        <div class="stat-box"><span id="inv-stat-vol-label">Stock Volume</span><strong id="inv-stat-vol">0 mL</strong></div>
                         <div class="stat-box"><span>Collection Value</span><strong id="inv-stat-val" style="color:var(--accent);">$0.00</strong></div>
                     </div>
 
                     <form id="inventory-form" class="panel">
                         <div class="grid-2">
                             <div class="field"><input type="text" id="inv-name" placeholder="Material name" required></div>
-                            <div class="field"><input type="number" id="inv-size" placeholder="Bottle size (mL)" step="0.1" required></div>
-                            <div class="field"><input type="number" id="inv-qty" placeholder="Current stock (mL)" step="0.1" required></div>
+                            <div class="field"><input type="number" id="inv-size" placeholder="Bottle size (mL)" step="any" required></div>
+                            <div class="field"><input type="number" id="inv-qty" placeholder="Current stock (mL)" step="any" required></div>
                             <div class="field"><input type="number" id="inv-price" placeholder="Total cost ($)" step="0.01" required></div>
                         </div>
-                        <div class="field">
-                            <input type="number" id="inv-lowstock" placeholder="Low-stock alert at (mL) — optional" step="0.1">
+                        <div class="grid-2">
+                            <div class="field"><input type="number" id="inv-lowstock" placeholder="Low-stock alert (mL) — optional" step="any"></div>
+                            <div class="field"><input type="number" id="inv-density" placeholder="Density g/mL (optional)" step="any"></div>
                         </div>
                         <button type="submit" class="btn-primary">Add to Stock</button>
                     </form>
@@ -182,15 +188,16 @@
                         <p>Estimated pricing for materials you don't own yet — used to project a formula's cost before you buy.</p>
                     </div>
 
-                    <div class="stats-panel">
+                    <div class="stat-tiles">
                         <div class="stat-box"><span>Planned Items</span><strong id="wish-stat-count">0</strong></div>
                     </div>
 
                     <form id="wishlist-form" class="panel">
                         <div class="grid-2">
                             <div class="field"><input type="text" id="wish-name" placeholder="Material name" required></div>
-                            <div class="field"><input type="number" id="wish-size" placeholder="Bottle size (mL)" step="0.1" required></div>
+                            <div class="field"><input type="number" id="wish-size" placeholder="Bottle size (mL)" step="any" required></div>
                             <div class="field"><input type="number" id="wish-price" placeholder="Estimated total cost ($)" step="0.01" required></div>
+                            <div class="field"><input type="number" id="wish-density" placeholder="Density g/mL — optional" step="any"></div>
                         </div>
                         <button type="submit" class="btn-primary">Add to Wishlist</button>
                     </form>
@@ -217,7 +224,7 @@
                             </div>
                             <div>
                                 <label class="input-label">Carrier / Base (mL)</label>
-                                <input type="number" id="manual-base-input" placeholder="0" step="0.1">
+                                <input type="number" id="manual-base-input" placeholder="0" step="any">
                             </div>
                         </div>
 
@@ -263,8 +270,9 @@
                         <hr>
 
                         <div class="stats-panel" style="flex-direction:column; align-items:stretch; gap:18px;">
-                            <div style="display:flex; justify-content:space-between; width:100%; flex-wrap:wrap; gap:14px;">
+                            <div class="stat-tiles" style="margin-bottom:0;">
                                 <div class="stat-box"><span>Total Volume</span><strong id="stat-ml">0 mL</strong></div>
+                                <div class="stat-box"><span id="stat-materials-label">Materials Volume</span><strong id="stat-materials">0 mL</strong></div>
                                 <div class="stat-box"><span>Ingredient Cost</span><strong id="stat-cost">$0.00</strong></div>
                                 <div class="stat-box"><span>All-In Cost</span><strong id="stat-allin">$0.00</strong></div>
                             </div>

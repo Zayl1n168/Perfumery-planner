@@ -27,6 +27,7 @@ let feedCaches = { home: [], my: [], accords: [] };
 let batchesCache = [];
 let editFormulaId = null;
 let currentMode = "perfume";
+let currentPageId = "dashboard";
 const ACCORDS = [
     'Aldehydic', 'Amber', 'Animalic', 'Aquatic', 'Aromatic', 'Balsamic', 'Boozy', 'Chocolate',
     'Citrus', 'Coconut', 'Coffee', 'Earthy', 'Floral', 'Fresh', 'Fruity', 'Gourmand', 'Green',
@@ -34,6 +35,25 @@ const ACCORDS = [
     'Ozonic', 'Powdery', 'Resinous', 'Rummy', 'Salty', 'Smoky', 'Soapy', 'Spicy', 'Sweet',
     'Tobacco', 'Tropical', 'Vanilla', 'Warm Spicy', 'White Floral', 'Woody'
 ];
+
+// ==========================================
+// UNITS  (everything is stored in mL; mg is an entry/display unit that uses material density)
+// ==========================================
+let unit = localStorage.getItem('unit') === 'mg' ? 'mg' : 'ml';
+let densityCache = {};   // lowercase name -> g/mL (Stockroom wins over Wishlist)
+const unitLabel = () => unit === 'mg' ? 'mg' : 'mL';
+const displayDp = () => unit === 'mg' ? 3 : 6;
+function densityFor(name) { return densityCache[(name || '').toLowerCase().trim()] || 1; }
+function mlToUnit(ml, d = 1) { return unit === 'mg' ? ml * d * 1000 : ml; }
+function unitToMl(v, d = 1) { return unit === 'mg' ? v / (d * 1000) : v; }
+function fmtNum(v, dp = 3) {
+    if (!isFinite(v)) return '0';
+    const out = parseFloat(v.toFixed(dp)).toString();
+    return (out === '0' && v > 0) ? v.toPrecision(2) : out;
+}
+function fmtWith(ml, d = 1) { return fmtNum(mlToUnit(ml, d), displayDp()) + ' ' + unitLabel(); }
+function fmtAmount(ml, name) { return fmtWith(ml, densityFor(name)); }
+function money(v) { return '$' + ((v > 0 && v < 0.1) ? v.toFixed(3) : v.toFixed(2)); }
 
 // ==========================================
 // TOAST
@@ -235,27 +255,35 @@ function manageBatchModal(batchData) {
 
 // Edit / restock inventory modal
 function editInventoryModal(item) {
+    const d0 = item.density || 1;
+    const u = unitLabel();
+    const show = (ml) => (ml == null || ml === '') ? '' : fmtNum(mlToUnit(ml, d0), displayDp());
     return new Promise((resolve) => {
         openModal({
             title: 'Edit Material',
             bodyHTML: `
                 <div class="field"><label class="input-label">Material Name</label><input type="text" id="modal-inv-name" value="${(item.name || '').replace(/"/g,'&quot;')}"></div>
                 <div class="grid-2">
-                    <div class="field"><label class="input-label">Bottle Size (mL)</label><input type="number" id="modal-inv-size" value="${item.size}" step="0.1"></div>
-                    <div class="field"><label class="input-label">Current Stock (mL)</label><input type="number" id="modal-inv-qty" value="${item.qty}" step="0.1"></div>
+                    <div class="field"><label class="input-label">Bottle Size (${u})</label><input type="number" id="modal-inv-size" value="${show(item.size)}" step="any"></div>
+                    <div class="field"><label class="input-label">Current Stock (${u})</label><input type="number" id="modal-inv-qty" value="${show(item.qty)}" step="any"></div>
                     <div class="field"><label class="input-label">Total Cost ($)</label><input type="number" id="modal-inv-price" value="${item.price}" step="0.01"></div>
-                    <div class="field"><label class="input-label">Low-Stock Alert (mL)</label><input type="number" id="modal-inv-lowstock" value="${item.lowStock || ''}" step="0.1"></div>
+                    <div class="field"><label class="input-label">Low-Stock Alert (${u})</label><input type="number" id="modal-inv-lowstock" value="${show(item.lowStock)}" step="any"></div>
+                    <div class="field"><label class="input-label">Density (g/mL)</label><input type="number" id="modal-inv-density" value="${item.density || ''}" placeholder="default 1" step="any"></div>
                 </div>
             `,
             actions: [
                 { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
                 { label: 'Save Changes', className: 'btn-primary', onClick: () => {
+                    const density = parseFloat(document.getElementById('modal-inv-density').value) || null;
+                    const d = density || 1;
+                    const low = document.getElementById('modal-inv-lowstock').value;
                     resolve({
                         name: document.getElementById('modal-inv-name').value.trim(),
-                        size: parseFloat(document.getElementById('modal-inv-size').value || 0),
-                        qty: parseFloat(document.getElementById('modal-inv-qty').value || 0),
+                        size: unitToMl(parseFloat(document.getElementById('modal-inv-size').value || 0), d),
+                        qty: unitToMl(parseFloat(document.getElementById('modal-inv-qty').value || 0), d),
                         price: parseFloat(document.getElementById('modal-inv-price').value || 0),
-                        lowStock: document.getElementById('modal-inv-lowstock').value ? parseFloat(document.getElementById('modal-inv-lowstock').value) : null
+                        lowStock: low ? unitToMl(parseFloat(low), d) : null,
+                        density
                     });
                     closeModal();
                 }}
@@ -268,6 +296,7 @@ function editInventoryModal(item) {
 // CORE APP LOGIC / NAV
 // ==========================================
 function setActivePage(pageId) {
+    currentPageId = pageId;
     document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
     document.getElementById('page-' + pageId).style.display = 'block';
     document.getElementById('drawer').classList.remove('open');
@@ -291,12 +320,13 @@ async function syncAllData() {
             getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid))),
             getDocs(query(collection(db, "wishlist"), where("uid", "==", auth.currentUser.uid)))
         ]);
-        inventoryCache = {}; inventoryNameSet = new Set();
+        inventoryCache = {}; inventoryNameSet = new Set(); densityCache = {};
         invSnap.forEach(d => {
             const item = d.data();
             const name = (item.name || "Unknown").toLowerCase().trim();
             inventoryCache[name] = (item.price || 0) / (item.size || 1);
             inventoryNameSet.add(name);
+            if (item.density) densityCache[name] = item.density;
         });
         wishlistCache = {}; wishlistNameSet = new Set();
         wishSnap.forEach(d => {
@@ -304,6 +334,7 @@ async function syncAllData() {
             const name = (item.name || "Unknown").toLowerCase().trim();
             wishlistCache[name] = (item.price || 0) / (item.size || 1);
             wishlistNameSet.add(name);
+            if (item.density && !densityCache[name]) densityCache[name] = item.density;
         });
     } catch (err) {
         console.error("Failed to sync inventory/wishlist cache:", err);
@@ -342,6 +373,9 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
         acc, pct: (accordTotals[acc] / pureOils) * 100, angle: startAngle + i * angleStep
     }));
 
+    const maxPct = Math.max(...pts.map(p => p.pct));
+    const scaleMax = Math.min(100, Math.max(10, Math.ceil(maxPct / 10) * 10));
+
     const rings = mini ? '' : [0.25, 0.5, 0.75, 1].map(f =>
         `<circle cx="${center}" cy="${center}" r="${(maxR * f).toFixed(1)}" class="compass-ring" />`
     ).join('');
@@ -353,7 +387,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
     }).join('');
 
     const dataPoints = pts.map(p => {
-        const r = (p.pct / 100) * maxR;
+        const r = (p.pct / scaleMax) * maxR;
         return { x: center + r * Math.cos(p.angle), y: center + r * Math.sin(p.angle), pct: p.pct, acc: p.acc };
     });
 
@@ -372,7 +406,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
         return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" class="compass-label active" dominant-baseline="middle">${p.acc}</text>`;
     }).join('');
 
-    const svg = `<svg viewBox="0 0 ${size} ${size}" class="${mini ? 'compass-mini' : 'compass-svg'}" preserveAspectRatio="xMidYMid meet">
+    const svg = `<svg viewBox="${mini ? '0 0 280 280' : '-58 -12 396 304'}" class="${mini ? 'compass-mini' : 'compass-svg'}" preserveAspectRatio="xMidYMid meet">
         ${rings}${spokes}<polygon points="${polygonPoints}" class="compass-fill" />${dots}${labels}
     </svg>`;
 
@@ -393,17 +427,18 @@ function groupCategoriesByTier(comp) {
 function tierCategoryHTML(comp) {
     const grouped = groupCategoriesByTier(comp);
     const rows = ['Top', 'Heart', 'Base'].map(tier => grouped[tier].length
-        ? `<div class="recipe-tier"><b>${tier}</b>${grouped[tier].join(', ')}</div>` : '').join('');
+        ? `<div class="recipe-tier"><b>${tier}</b><span class="note-chips">${grouped[tier].map(c => `<span class="note-chip t-${tier.toLowerCase()}">${c}</span>`).join('')}</span></div>` : '').join('');
     return rows || '<div class="recipe-tier" style="color:var(--text-light);">No notes logged yet.</div>';
 }
 
 function ingredientRowsHTML(comp, baseMl) {
     const rows = [];
-    if (baseMl > 0) rows.push(`<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>`);
+    if (baseMl > 0) rows.push(`<div class="recipe-item"><span>Carrier / Base</span><b>${fmtNum(baseMl, 6)} mL</b></div>`);
     comp.forEach(c => {
         const nm = (c.name || '').toLowerCase().trim();
         const planned = !inventoryNameSet.has(nm) && wishlistNameSet.has(nm);
-        rows.push(`<div class="recipe-item"><span>${c.type ? c.type.charAt(0) : '-'} — ${c.name}${planned ? ' <span class="badge badge-neutral" style="font-size:0.58rem; padding:2px 6px;">planned</span>' : ''}</span><b>${c.ml} mL</b></div>`);
+        const pill = c.type ? `<span class="tier-pill t-${c.type.toLowerCase()}">${c.type.charAt(0)}</span>` : '';
+        rows.push(`<div class="recipe-item"><span>${pill}${c.name}${planned ? ' <span class="badge badge-neutral" style="font-size:0.58rem; padding:2px 6px;">planned</span>' : ''}</span><b>${fmtAmount(parseFloat(c.ml || 0), nm)}</b></div>`);
     });
     return rows.join('');
 }
@@ -453,20 +488,27 @@ function toggleConcentrationRow() {
     document.getElementById('concentration-bottle-row').style.display = currentMode === 'accord' ? 'none' : 'grid';
 }
 
+function getRowMl(row) {
+    const v = parseFloat(row.querySelector('.ing-ml').value);
+    if (isNaN(v)) return 0;
+    return unitToMl(v, densityFor(row.querySelector('.ing-name').value));
+}
+
 function updateFormulaStats() {
     const rows = document.querySelectorAll('.ingredient-row');
     let totalMl = parseFloat(document.getElementById('manual-base-input').value || 0);
-    let totalCost = 0;
+    let totalCost = 0, materialsInUnit = 0;
     let t = 0, h = 0, b = 0;
     const accordTotals = {}; ACCORDS.forEach(a => accordTotals[a] = 0);
 
     rows.forEach(r => {
         const type = r.querySelector('.ing-type').value;
         const name = r.querySelector('.ing-name').value.trim().toLowerCase();
-        const ml = parseFloat(r.querySelector('.ing-ml').value || 0);
+        const ml = getRowMl(r);
         const cat = r.querySelector('.ing-cat').value;
 
         totalMl += ml;
+        materialsInUnit += mlToUnit(ml, densityFor(name));
         if (type === 'Top') t += ml;
         if (type === 'Heart') h += ml;
         if (type === 'Base') b += ml;
@@ -476,9 +518,10 @@ function updateFormulaStats() {
     });
 
     const bottleCost = parseFloat(document.getElementById('bottle-cost-input').value || 0);
-    document.getElementById('stat-ml').innerText = totalMl.toFixed(2) + ' mL';
-    document.getElementById('stat-cost').innerText = '$' + totalCost.toFixed(2);
-    document.getElementById('stat-allin').innerText = '$' + (totalCost + bottleCost).toFixed(2);
+    document.getElementById('stat-ml').innerText = fmtNum(totalMl, 4) + ' mL';
+    document.getElementById('stat-materials').innerText = fmtNum(materialsInUnit, unit === 'mg' ? 3 : 4) + ' ' + unitLabel();
+    document.getElementById('stat-cost').innerText = money(totalCost);
+    document.getElementById('stat-allin').innerText = money(totalCost + bottleCost);
 
     const pureOils = t + h + b;
     if (pureOils > 0) {
@@ -506,10 +549,13 @@ function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral' })
     const container = document.getElementById('ingredient-rows-container');
     const div = document.createElement('div');
     div.className = 'ingredient-row';
+    const hasMl = data.ml !== '' && data.ml != null && !isNaN(parseFloat(data.ml));
+    const shown = hasMl ? fmtNum(mlToUnit(parseFloat(data.ml), densityFor(data.name)), displayDp()) : '';
+    const safeName = (data.name || '').replace(/"/g, '&quot;');
     div.innerHTML = `
         <select class="ing-type"><option value="Top" ${data.type==='Top'?'selected':''}>T</option><option value="Heart" ${data.type==='Heart'?'selected':''}>H</option><option value="Base" ${data.type==='Base'?'selected':''}>B</option></select>
-        <input type="text" placeholder="Material Name" class="ing-name" value="${data.name}" required>
-        <input type="number" step="0.01" placeholder="mL" class="ing-ml" value="${data.ml}" required>
+        <input type="text" placeholder="Material Name" class="ing-name" value="${safeName}" required>
+        <input type="number" step="any" min="0" placeholder="${unitLabel()}" class="ing-ml" value="${shown}" required>
         <select class="ing-cat">${ACCORDS.map(a => `<option value="${a}" ${data.category===a?'selected':''}>${a}</option>`).join('')}</select>
         <button type="button" class="btn-danger remove-row" aria-label="Remove ingredient">&times;</button>
     `;
@@ -527,6 +573,7 @@ async function prepareForm(id, mode) {
     document.getElementById('formula-form').reset();
     document.getElementById('ingredient-rows-container').innerHTML = '';
     setVisibilityChip('full');
+    await syncAllData();
 
     if (id) {
         const snap = await getDoc(doc(db, "formulas", id));
@@ -548,7 +595,6 @@ async function prepareForm(id, mode) {
     toggleInspiredField();
     toggleVisibilityChoice();
     toggleConcentrationRow();
-    await syncAllData();
     updateFormulaStats();
 }
 
@@ -590,6 +636,7 @@ function renderFeedCards(containerId, docsArr, type, term) {
             ingredientCost += (ml * priceForMaterial(nm));
         });
         const { totals, pureOils } = computeAccordTotals(comp);
+        const materialsUnit = comp.reduce((sum, c) => sum + mlToUnit(parseFloat(c.ml || 0), densityFor(c.name)), 0);
         const safeName = (data.name || 'Untitled').replace(/'/g, "\\'");
         const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
         const isOwner = auth.currentUser && auth.currentUser.uid === data.uid;
@@ -629,9 +676,10 @@ function renderFeedCards(containerId, docsArr, type, term) {
                         <div class="card-sub">${typeLabel}</div>
                     </div>
                     <div class="card-figures">
-                        <strong>$${ingredientCost.toFixed(2)}</strong>
-                        <small>${(pureOils + baseMl).toFixed(2)} mL total</small>
-                        ${bottleCost > 0 ? `<small>All-in: $${(ingredientCost + bottleCost).toFixed(2)}</small>` : ''}
+                        <strong>${money(ingredientCost)}</strong>
+                        <small>${fmtNum(pureOils + baseMl, 4)} mL total</small>
+                        ${unit === 'mg' ? `<small>${fmtNum(materialsUnit, 3)} mg materials</small>` : ''}
+                        ${bottleCost > 0 ? `<small>All-in: ${money(ingredientCost + bottleCost)}</small>` : ''}
                     </div>
                 </div>
                 <div class="view-toggle chip-row">
@@ -723,8 +771,8 @@ function renderBatchCards(term) {
 
                 ${(comp.length || baseMl > 0) ? `
                     <div class="recipe-list" style="margin-top:14px;">
-                        ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${baseMl} mL</b></div>` : ''}
-                        ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${c.ml} mL</b></div>`).join('')}
+                        ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${fmtNum(parseFloat(baseMl), 6)} mL</b></div>` : ''}
+                        ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${fmtAmount(parseFloat(c.ml || 0), c.name)}</b></div>`).join('')}
                     </div>
                 ` : ''}
 
@@ -741,6 +789,7 @@ function renderBatchCards(term) {
 async function loadBatches() {
     const list = document.getElementById('batch-list');
     list.innerHTML = skeletonHTML();
+    await syncAllData();
     try {
         const q = query(collection(db, "batches"), where("uid", "==", auth.currentUser.uid));
         const snap = await getDocs(q);
@@ -761,11 +810,12 @@ function renderInventoryRows(term) {
     inventoryItemsCache.forEach(({ data }) => {
         const costPerMl = (data.price || 0) / (data.size || 1);
         totalValuation += (data.qty || 0) * costPerMl;
-        totalVolume += (data.qty || 0);
+        totalVolume += mlToUnit(data.qty || 0, data.density || 1);
     });
     document.getElementById('inv-stat-count').innerText = itemCount;
-    document.getElementById('inv-stat-vol').innerText = totalVolume.toFixed(1) + ' mL';
-    document.getElementById('inv-stat-val').innerText = '$' + totalValuation.toFixed(2);
+    document.getElementById('inv-stat-vol').innerText = fmtNum(totalVolume, 3) + ' ' + unitLabel();
+    document.getElementById('inv-stat-vol-label').innerText = unit === 'mg' ? 'Stock Weight' : 'Stock Volume';
+    document.getElementById('inv-stat-val').innerText = money(totalValuation);
 
     if (!inventoryItemsCache.length) {
         list.innerHTML = emptyStateHTML('📦', 'Your stockroom is empty. Add your first material above.');
@@ -789,10 +839,10 @@ function renderInventoryRows(term) {
             <div class="panel inv-row">
                 <div>
                     <b>${data.name || "Unknown Material"}</b> ${isLow ? '<span class="badge badge-low">Low Stock</span>' : ''}<br>
-                    <span class="inv-meta">${qty} mL remaining · $${costPerMl.toFixed(2)}/mL</span>
+                    <span class="inv-meta">${fmtWith(qty, data.density || 1)} remaining · ${unit === 'mg' ? money(costPerMl / (data.density || 1)) + '/g' : money(costPerMl) + '/mL'}</span>
                 </div>
                 <div class="inv-right">
-                    <strong class="inv-value">$${value.toFixed(2)}</strong>
+                    <strong class="inv-value">${money(value)}</strong>
                     <div class="inv-actions">
                         <button class="btn-secondary act-edit-inv" data-id="${id}" aria-label="Edit material">Edit</button>
                         <button class="btn-danger act-del-inv" data-id="${id}" aria-label="Remove material">&times;</button>
@@ -825,6 +875,11 @@ async function loadDashboard() {
     const batchesEl = document.getElementById('dash-batches');
     const lowStockEl = document.getElementById('dash-lowstock');
     const recentEl = document.getElementById('dash-recent');
+    const hour = new Date().getHours();
+    const greet = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+    const first = (auth.currentUser.displayName || '').split(' ')[0];
+    document.getElementById('dash-hero-title').innerText = greet + (first ? ', ' + first : '');
+    document.getElementById('dash-hero-date').innerText = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     batchesEl.innerHTML = skeletonHTML(1);
     lowStockEl.innerHTML = skeletonHTML(1);
     recentEl.innerHTML = skeletonHTML(1);
@@ -835,6 +890,15 @@ async function loadDashboard() {
             getDocs(query(collection(db, "inventory"), where("uid", "==", auth.currentUser.uid))),
             getDocs(query(collection(db, "formulas"), where("uid", "==", auth.currentUser.uid)))
         ]);
+
+        // At-a-glance tiles
+        let perfumeCount = 0, accordCount = 0, activeBatches = 0, stockValue = 0;
+        formSnap.forEach(d => { d.data().isAccord ? accordCount++ : perfumeCount++; });
+        batchSnap.forEach(d => { if ((d.data().status || 'macerating') !== 'bottled') activeBatches++; });
+        invSnap.forEach(d => { const x = d.data(); stockValue += (x.qty || 0) * ((x.price || 0) / (x.size || 1)); });
+        document.getElementById('dash-tiles').innerHTML = [
+            ['Perfumes', perfumeCount], ['Accords', accordCount], ['Active Batches', activeBatches], ['Stock Value', money(stockValue)]
+        ].map(([label, val]) => `<div class="stat-box"><span>${label}</span><strong>${val}</strong></div>`).join('');
 
         // Batches nearing ready: macerating, has a target, within 3 days or overdue
         const nearing = [];
@@ -857,12 +921,12 @@ async function loadDashboard() {
         const low = [];
         invSnap.forEach(d => {
             const data = d.data();
-            if (data.lowStock && (data.qty || 0) <= data.lowStock) low.push({ id: d.id, name: data.name, qty: data.qty });
+            if (data.lowStock && (data.qty || 0) <= data.lowStock) low.push({ id: d.id, name: data.name, qty: data.qty, density: data.density });
         });
         lowStockEl.innerHTML = low.length ? low.map(i => `
             <div class="panel dash-row">
                 <div><b>${i.name}</b></div>
-                <span class="badge badge-low">${i.qty} mL left</span>
+                <span class="badge badge-low">${fmtWith(i.qty || 0, i.density || 1)} left</span>
             </div>`).join('') : emptyStateHTML('📦', 'Nothing running low.');
 
         // Recent formulas (client-sorted, no index required)
@@ -1005,7 +1069,7 @@ function renderWishlistRows(term) {
             <div class="panel inv-row">
                 <div>
                     <b>${data.name || "Unknown Material"}</b><br>
-                    <span class="inv-meta">${size} mL bottle · $${costPerMl.toFixed(2)}/mL est.</span>
+                    <span class="inv-meta">${fmtWith(size, data.density || 1)} bottle · ${unit === 'mg' ? money(costPerMl / (data.density || 1)) + '/g' : money(costPerMl) + '/mL'} est.</span>
                 </div>
                 <div class="inv-right">
                     <div class="inv-actions">
@@ -1034,23 +1098,28 @@ async function renderWishlistList() {
 }
 
 function editWishlistModal(item) {
+    const d0 = item.density || 1;
+    const u = unitLabel();
     return new Promise((resolve) => {
         openModal({
             title: 'Edit Wishlist Item',
             bodyHTML: `
                 <div class="field"><label class="input-label">Material Name</label><input type="text" id="modal-wish-name" value="${(item.name || '').replace(/"/g,'&quot;')}"></div>
                 <div class="grid-2">
-                    <div class="field"><label class="input-label">Bottle Size (mL)</label><input type="number" id="modal-wish-size" value="${item.size}" step="0.1"></div>
+                    <div class="field"><label class="input-label">Bottle Size (${u})</label><input type="number" id="modal-wish-size" value="${fmtNum(mlToUnit(item.size || 0, d0), displayDp())}" step="any"></div>
                     <div class="field"><label class="input-label">Estimated Cost ($)</label><input type="number" id="modal-wish-price" value="${item.price}" step="0.01"></div>
+                    <div class="field"><label class="input-label">Density (g/mL)</label><input type="number" id="modal-wish-density" value="${item.density || ''}" placeholder="default 1" step="any"></div>
                 </div>
             `,
             actions: [
                 { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
                 { label: 'Save Changes', className: 'btn-primary', onClick: () => {
+                    const density = parseFloat(document.getElementById('modal-wish-density').value) || null;
                     resolve({
                         name: document.getElementById('modal-wish-name').value.trim(),
-                        size: parseFloat(document.getElementById('modal-wish-size').value || 0),
-                        price: parseFloat(document.getElementById('modal-wish-price').value || 0)
+                        size: unitToMl(parseFloat(document.getElementById('modal-wish-size').value || 0), density || 1),
+                        price: parseFloat(document.getElementById('modal-wish-price').value || 0),
+                        density
                     });
                     closeModal();
                 }}
@@ -1301,6 +1370,51 @@ themeBtn.onclick = () => {
 };
 
 // ==========================================
+// UNIT SWITCH
+// ==========================================
+function refreshUnitUI() {
+    document.getElementById('unit-ml').classList.toggle('active', unit === 'ml');
+    document.getElementById('unit-mg').classList.toggle('active', unit === 'mg');
+    const u = unitLabel();
+    document.getElementById('inv-size').placeholder = `Bottle size (${u})`;
+    document.getElementById('inv-qty').placeholder = `Current stock (${u})`;
+    document.getElementById('inv-lowstock').placeholder = `Low-stock alert (${u}) — optional`;
+    document.getElementById('wish-size').placeholder = `Bottle size (${u})`;
+    document.querySelectorAll('.ing-ml').forEach(i => i.placeholder = u);
+    document.getElementById('stat-materials-label').innerText = unit === 'mg' ? 'Materials Weight' : 'Materials Volume';
+}
+
+function rerenderCurrentPage() {
+    const feedIds = { home: 'cards', my: 'my-cards', accords: 'accord-list' };
+    const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+    if (feedIds[currentPageId]) renderFeedCards(feedIds[currentPageId], feedCaches[currentPageId], currentPageId, val('search-' + currentPageId));
+    else if (currentPageId === 'batches') renderBatchCards(val('search-batches'));
+    else if (currentPageId === 'inventory') renderInventoryRows(val('search-inventory'));
+    else if (currentPageId === 'wishlist') renderWishlistRows(val('search-wishlist'));
+    else if (currentPageId === 'dashboard') loadDashboard();
+    else if (currentPageId === 'create') updateFormulaStats();
+}
+
+function setUnit(next) {
+    if (next === unit) return;
+    // read each row in the OLD unit first, then re-express it in the new one
+    const rows = Array.from(document.querySelectorAll('.ingredient-row'));
+    const mls = rows.map(r => r.querySelector('.ing-ml').value === '' ? null : getRowMl(r));
+    unit = next;
+    localStorage.setItem('unit', unit);
+    rows.forEach((r, i) => {
+        if (mls[i] === null) return;
+        r.querySelector('.ing-ml').value = fmtNum(mlToUnit(mls[i], densityFor(r.querySelector('.ing-name').value)), displayDp());
+    });
+    refreshUnitUI();
+    rerenderCurrentPage();
+}
+
+document.getElementById('unit-ml').onclick = () => setUnit('ml');
+document.getElementById('unit-mg').onclick = () => setUnit('mg');
+refreshUnitUI();
+
+// ==========================================
 // AUTH
 // ==========================================
 onAuthStateChanged(auth, (user) => {
@@ -1358,7 +1472,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
         const composition = Array.from(rows).map(r => ({
             type: r.querySelector('.ing-type').value,
             name: r.querySelector('.ing-name').value.trim(),
-            ml: r.querySelector('.ing-ml').value,
+            ml: parseFloat(getRowMl(r).toFixed(7)),
             category: r.querySelector('.ing-cat').value
         }));
 
@@ -1406,12 +1520,15 @@ document.getElementById('inventory-form').addEventListener('submit', async (e) =
         btn.disabled = true;
 
         const lowStockVal = document.getElementById('inv-lowstock').value;
+        const density = parseFloat(document.getElementById('inv-density').value) || null;
+        const d = density || 1;
         await addDoc(collection(db, "inventory"), {
             name: document.getElementById('inv-name').value.trim(),
-            qty: parseFloat(document.getElementById('inv-qty').value),
+            qty: unitToMl(parseFloat(document.getElementById('inv-qty').value), d),
             price: parseFloat(document.getElementById('inv-price').value),
-            size: parseFloat(document.getElementById('inv-size').value),
-            lowStock: lowStockVal ? parseFloat(lowStockVal) : null,
+            size: unitToMl(parseFloat(document.getElementById('inv-size').value), d),
+            lowStock: lowStockVal ? unitToMl(parseFloat(lowStockVal), d) : null,
+            density,
             uid: auth.currentUser.uid
         });
 
@@ -1439,10 +1556,12 @@ document.getElementById('wishlist-form').addEventListener('submit', async (e) =>
         btn.innerText = "Adding…";
         btn.disabled = true;
 
+        const density = parseFloat(document.getElementById('wish-density').value) || null;
         await addDoc(collection(db, "wishlist"), {
             name: document.getElementById('wish-name').value.trim(),
-            size: parseFloat(document.getElementById('wish-size').value),
+            size: unitToMl(parseFloat(document.getElementById('wish-size').value), density || 1),
             price: parseFloat(document.getElementById('wish-price').value),
+            density,
             uid: auth.currentUser.uid
         });
 
