@@ -484,8 +484,73 @@ document.querySelectorAll('#visibility-chip-row .chip-option').forEach(chip => {
     chip.addEventListener('click', () => setVisibilityChip(chip.dataset.vis));
 });
 
+// ==========================================
+// OLFACTORY PYRAMID (user-written notes, optional)
+// ==========================================
+const PYR_TIERS = [['top', 'Top'], ['heart', 'Heart'], ['base', 'Base']];
+let pyramidNotes = { top: [], heart: [], base: [] };
+
+function escHTML(str) {
+    return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function hasPyramid(p) { return !!p && PYR_TIERS.some(([k]) => (p[k] || []).length); }
+
+function renderPyramidInputs() {
+    document.querySelectorAll('.pyr-input').forEach(box => {
+        const tier = box.dataset.tier;
+        box.querySelector('.pyr-chips').innerHTML = pyramidNotes[tier].map((n, i) =>
+            `<span class="note-chip t-${tier} removable">${escHTML(n)}<button type="button" class="chip-x" data-tier="${tier}" data-idx="${i}" aria-label="Remove ${escHTML(n)}">&times;</button></span>`).join('');
+    });
+}
+
+function addPyramidNotes(tier, raw) {
+    raw.split(',').map(t => t.trim()).filter(Boolean).forEach(note => {
+        if (!pyramidNotes[tier].some(n => n.toLowerCase() === note.toLowerCase())) pyramidNotes[tier].push(note);
+    });
+    renderPyramidInputs();
+}
+
+function commitPendingPyramidText() {
+    document.querySelectorAll('.pyr-input').forEach(box => {
+        const input = box.querySelector('input');
+        if (input.value.trim()) { addPyramidNotes(box.dataset.tier, input.value); input.value = ''; }
+    });
+}
+
+document.querySelectorAll('.pyr-input input').forEach(input => {
+    const tier = input.closest('.pyr-input').dataset.tier;
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addPyramidNotes(tier, input.value); input.value = ''; }
+        else if (e.key === 'Backspace' && !input.value && pyramidNotes[tier].length) { pyramidNotes[tier].pop(); renderPyramidInputs(); }
+    });
+    input.addEventListener('blur', () => { if (input.value.trim()) { addPyramidNotes(tier, input.value); input.value = ''; } });
+});
+document.querySelector('#pyramid-section').addEventListener('click', (e) => {
+    const x = e.target.closest('.chip-x');
+    if (!x) return;
+    pyramidNotes[x.dataset.tier].splice(parseInt(x.dataset.idx, 10), 1);
+    renderPyramidInputs();
+});
+
+function pyramidHTML(p) {
+    const tiers = PYR_TIERS.filter(([k]) => (p[k] || []).length).map(([k, label]) => `
+        <div class="pyr-tier pyr-${k}">
+            <div class="pyr-tier-label">${label}</div>
+            <div class="note-chips">${p[k].map(n => `<span class="note-chip t-${k}">${escHTML(n)}</span>`).join('')}</div>
+        </div>`).join('');
+    return `<div class="pyramid">${tiers}</div>`;
+}
+
+// Written pyramid wins; otherwise fall back to the scent families derived from ingredients
+function notesViewHTML(data, comp) {
+    return hasPyramid(data.pyramid) ? pyramidHTML(data.pyramid) : tierCategoryHTML(comp);
+}
+
 function toggleConcentrationRow() {
-    document.getElementById('concentration-bottle-row').style.display = currentMode === 'accord' ? 'none' : 'grid';
+    const isAccord = currentMode === 'accord';
+    document.getElementById('pyramid-section').style.display = isAccord ? 'none' : 'block';
+    document.getElementById('concentration-bottle-row').style.display = isAccord ? 'none' : 'grid';
 }
 
 function getRowMl(row) {
@@ -573,6 +638,7 @@ async function prepareForm(id, mode) {
     document.getElementById('formula-form').reset();
     document.getElementById('ingredient-rows-container').innerHTML = '';
     setVisibilityChip('full');
+    pyramidNotes = { top: [], heart: [], base: [] };
     await syncAllData();
 
     if (id) {
@@ -587,6 +653,8 @@ async function prepareForm(id, mode) {
             document.getElementById('concentration-select').value = data.concentration || '';
             document.getElementById('bottle-cost-input').value = data.bottleCost || '';
             setVisibilityChip(data.publicVisibility || 'full');
+            const p = data.pyramid || {};
+            pyramidNotes = { top: [...(p.top || [])], heart: [...(p.heart || [])], base: [...(p.base || [])] };
             (data.composition || []).forEach(item => createRow(item));
         }
     } else {
@@ -595,6 +663,7 @@ async function prepareForm(id, mode) {
     toggleInspiredField();
     toggleVisibilityChoice();
     toggleConcentrationRow();
+    renderPyramidInputs();
     updateFormulaStats();
 }
 
@@ -660,7 +729,7 @@ function renderFeedCards(containerId, docsArr, type, term) {
                     </div>
                     <div class="card-body-row">
                         ${compassHTML}
-                        <div class="recipe-list">${tierCategoryHTML(comp)}</div>
+                        <div class="recipe-list">${notesViewHTML(data, comp)}</div>
                     </div>
                     <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
                 </div>`);
@@ -688,7 +757,7 @@ function renderFeedCards(containerId, docsArr, type, term) {
                 </div>
                 <div class="card-body-row">
                     ${compassHTML}
-                    <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${tierCategoryHTML(comp)}</div>
+                    <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${notesViewHTML(data, comp)}</div>
                     <div class="recipe-list view-panel view-ingredients ${defaultView === 'ingredients' ? 'active' : ''}">${ingredientRowsHTML(comp, baseMl)}</div>
                 </div>
                 <div class="action-row">
@@ -996,7 +1065,7 @@ document.getElementById('export-btn').onclick = async () => {
             formulas.push({
                 name: data.name, baseAmount: data.baseAmount || 0, creationType: data.creationType || 'Original',
                 inspiredName: data.inspiredName || '', isAccord: data.isAccord === true, composition: data.composition || [],
-                concentration: data.concentration || '', bottleCost: data.bottleCost || 0
+                concentration: data.concentration || '', bottleCost: data.bottleCost || 0, pyramid: data.pyramid || null
             });
         });
         if (!formulas.length) { toast('Nothing to export yet.', 'error'); return; }
@@ -1032,7 +1101,7 @@ document.getElementById('import-file-input').addEventListener('change', async (e
             await addDoc(collection(db, "formulas"), {
                 name: f.name || 'Untitled', baseAmount: parseFloat(f.baseAmount || 0), creationType: f.creationType || 'Original',
                 inspiredName: f.inspiredName || '', isAccord: f.isAccord === true, composition: f.composition || [],
-                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0),
+                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0), pyramid: f.pyramid || null,
                 uid: auth.currentUser.uid, public: false, publicVisibility: 'full', createdAt: serverTimestamp()
             });
         }
@@ -1467,6 +1536,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
     try {
         btn.innerText = "Saving…";
         btn.disabled = true;
+        commitPendingPyramidText();
 
         const rows = document.querySelectorAll('.ingredient-row');
         const composition = Array.from(rows).map(r => ({
@@ -1486,6 +1556,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
             uid: auth.currentUser.uid,
             public: document.getElementById('public-checkbox').checked,
             publicVisibility: getSelectedVisibility(),
+            pyramid: (currentMode === 'accord' || !hasPyramid(pyramidNotes)) ? null : { top: pyramidNotes.top, heart: pyramidNotes.heart, base: pyramidNotes.base },
             concentration: currentMode === 'accord' ? '' : document.getElementById('concentration-select').value,
             bottleCost: currentMode === 'accord' ? 0 : parseFloat(document.getElementById('bottle-cost-input').value || 0),
             updatedAt: serverTimestamp()
