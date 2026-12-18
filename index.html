@@ -26,7 +26,7 @@
                 <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/></svg>
             </button>
             <div id="user-info" style="display:none; align-items:center; gap:10px;">
-                <img id="user-avatar" src="" alt="Your profile photo">
+                <img id="user-avatar" src="" alt="Your profile photo" title="Edit your profile">
                 <button id="sign-out-btn" class="btn-text">Sign out</button>
             </div>
             <button id="sign-in-btn" class="btn-primary">Sign in</button>
@@ -67,6 +67,7 @@
                 <button id="new-perfume-btn" class="btn-primary btn-block">+ New Perfume</button>
                 <button id="new-accord-btn" class="btn-secondary btn-block">+ New Accord</button>
             </div>
+            <button id="profile-btn" class="btn-text drawer-profile">Profile &amp; display name</button>
         </nav>
 
         <main>
@@ -122,6 +123,10 @@
                     </div>
                     <div class="toolbar"><input type="text" id="search-my" placeholder="Search your formulas…"></div>
                     <div id="my-cards"></div>
+                    <div id="shared-wrap-my" class="shared-wrap" style="display:none;">
+                        <h3 class="section-title">Shared with me</h3>
+                        <div id="shared-my"></div>
+                    </div>
                 </div>
 
                 <!-- Accords -->
@@ -133,6 +138,10 @@
                     </div>
                     <div class="toolbar"><input type="text" id="search-accords" placeholder="Search accords…"></div>
                     <div id="accord-list"></div>
+                    <div id="shared-wrap-accords" class="shared-wrap" style="display:none;">
+                        <h3 class="section-title">Shared with me</h3>
+                        <div id="shared-accords"></div>
+                    </div>
                 </div>
 
                 <!-- Batches -->
@@ -212,6 +221,7 @@
                         <h2 id="create-title">Create Formula</h2>
                     </div>
                     <form id="formula-form" class="panel">
+                        <div id="collab-banner" class="collab-banner" style="display:none;"></div>
                         <input type="text" id="name" placeholder="Formula name (e.g. Midnight Rose)" required class="input-large">
 
                         <div class="grid-2" style="margin-top:16px;">
@@ -251,7 +261,7 @@
                             </div>
                         </div>
 
-                        <div class="toggle-container" style="margin-top:16px;">
+                        <div class="toggle-container" id="publish-toggle-row" style="margin-top:16px;">
                             <label class="toggle-switch">
                                 <input type="checkbox" id="public-checkbox">
                                 <span class="slider"></span>
@@ -297,40 +307,4 @@
                                     <div id="bar-h" style="width:33.3%; background:#B3452E;" title="Heart Notes"></div>
                                     <div id="bar-b" style="width:33.3%; background:#4C6B8A;" title="Base Notes"></div>
                                 </div>
-                                <div class="pyramid-legend"><span class="lg-t">Top</span><span class="lg-h">Heart</span><span class="lg-b">Base</span></div>
-                            </div>
-
-                            <div style="width:100%;">
-                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accord Compass</div>
-                                <div id="accord-radar-container" class="compass-wrap"></div>
-                            </div>
-                        </div>
-
-                        <div id="ingredient-rows-container"></div>
-
-                        <div class="action-row">
-                            <button type="button" id="add-row-btn" class="btn-secondary">+ Add Ingredient</button>
-                            <button type="submit" class="btn-primary">Save Formula</button>
-                        </div>
-                    </form>
-                </div>
-
-            </div>
-        </main>
-    </div>
-
-    <!-- FAB -->
-    <div id="fab-root">
-        <div class="fab-menu" id="fab-menu">
-            <button class="btn-secondary" id="fab-new-perfume">+ New Perfume</button>
-            <button class="btn-secondary" id="fab-new-accord">+ New Accord</button>
-        </div>
-        <button id="fab-btn" aria-label="Create new">+</button>
-    </div>
-
-    <div id="modal-root"></div>
-    <div id="toast-root"></div>
-
-    <script type="module" src="script.js"></script>
-</body>
-</html>
+                                <div class="pyramid-legend"><span 
