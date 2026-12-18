@@ -5,7 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>L'Atelier — Perfumery Planner</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="style.css">
+    <meta name="app-version" content="2026-12-18-collab">
+    <link rel="stylesheet" href="style.css?v=2026-12-18-collab">
+    <script>
+    (function () {
+        function banner(msg) {
+            var el = document.getElementById('latelier-banner');
+            if (!el) {
+                el = document.createElement('div'); el.id = 'latelier-banner';
+                el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:5000;background:#B3452E;color:#fff;padding:12px 44px 12px 14px;font:14px/1.4 system-ui,sans-serif;';
+                var x = document.createElement('span'); x.textContent = '\u00d7'; x.style.cssText = 'position:absolute;right:14px;top:8px;font-size:22px;cursor:pointer;';
+                x.onclick = function () { el.remove(); };
+                var t = document.createElement('span'); t.id = 'latelier-banner-text';
+                el.appendChild(t); el.appendChild(x); document.body.appendChild(el);
+            }
+            document.getElementById('latelier-banner-text').textContent = msg;
+        }
+        window.addEventListener('error', function (e) { if (document.getElementById('latelier-banner')) return; if (e && e.message) banner('Something broke: ' + e.message + '. Re-upload all the site files together, then hard-refresh.'); });
+        window.addEventListener('unhandledrejection', function (e) { if (document.getElementById('latelier-banner')) return; var m = e && e.reason && e.reason.message; if (m) banner('Something broke: ' + m); });
+        setTimeout(function () { if (!window.__latelierReady) banner('The app script did not start. Check that script.js & index.html were both re-uploaded, then hard-refresh.'); }, 6000);
+    })();
+    </script>
 </head>
 <body>
 
@@ -72,6 +92,16 @@
 
         <main>
             <div class="page-wrap">
+
+                <!-- Signed-out welcome -->
+                <div id="page-signedout" class="page">
+                    <div class="dash-hero">
+                        <div class="eyebrow">Perfumery Planner</div>
+                        <h2>Welcome to L'Atelier</h2>
+                        <p>Sign in with Google to open your notebook, batches, stockroom & shared formulas.</p>
+                        <button type="button" id="landing-signin-btn" class="btn-primary" style="margin-top:18px;">Sign in with Google</button>
+                    </div>
+                </div>
 
                 <!-- Dashboard -->
                 <div id="page-dashboard" class="page">
@@ -307,4 +337,41 @@
                                     <div id="bar-h" style="width:33.3%; background:#B3452E;" title="Heart Notes"></div>
                                     <div id="bar-b" style="width:33.3%; background:#4C6B8A;" title="Base Notes"></div>
                                 </div>
-                                <div class="pyramid-legend"><span 
+                                <div class="pyramid-legend"><span class="lg-t">Top</span><span class="lg-h">Heart</span><span class="lg-b">Base</span></div>
+                            </div>
+
+                            <div style="width:100%;">
+                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accord Compass</div>
+                                <div id="accord-radar-container" class="compass-wrap"></div>
+                            </div>
+                        </div>
+
+                        <div id="ingredient-rows-container"></div>
+
+                        <div class="action-row">
+                            <button type="button" id="add-row-btn" class="btn-secondary">+ Add Ingredient</button>
+                            <button type="button" id="history-btn" class="btn-secondary" style="display:none;">History</button>
+                            <button type="submit" class="btn-primary">Save Formula</button>
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- FAB -->
+    <div id="fab-root" style="display:none;">
+        <div class="fab-menu" id="fab-menu">
+            <button class="btn-secondary" id="fab-new-perfume">+ New Perfume</button>
+            <button class="btn-secondary" id="fab-new-accord">+ New Accord</button>
+        </div>
+        <button id="fab-btn" aria-label="Create new">+</button>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-root"></div>
+
+    <script type="module" src="script.js?v=2026-12-18-collab"></script>
+</body>
+</html>

@@ -2,6 +2,33 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import { initializeFirestore, collection, addDoc, query, where, getDocs, serverTimestamp, deleteDoc, doc, updateDoc, getDoc, Timestamp, setDoc, arrayUnion, arrayRemove, runTransaction } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 
+
+// ==========================================
+// STARTUP SELF-CHECK (catches mismatched or cached index.html / script.js)
+// ==========================================
+const APP_VERSION = '2026-12-18-collab';
+const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'formula-form', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-wishlist', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
+function startupBanner(msg) {
+    let el = document.getElementById('latelier-banner');
+    if (!el) {
+        el = document.createElement('div'); el.id = 'latelier-banner';
+        el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:5000;background:#B3452E;color:#fff;padding:12px 44px 12px 14px;font:14px/1.4 system-ui,sans-serif;';
+        el.innerHTML = '<span id="latelier-banner-text"></span><span style="position:absolute;right:14px;top:8px;font-size:22px;cursor:pointer;" onclick="this.parentNode.remove()">&times;</span>';
+        document.body.appendChild(el);
+    }
+    document.getElementById('latelier-banner-text').textContent = msg;
+}
+{
+    const missing = REQUIRED_IDS.filter(id => !document.getElementById(id));
+    if (missing.length) {
+        const msg = 'Your index.html is out of date (missing: ' + missing.slice(0, 4).join(', ') + (missing.length > 4 ? ', …' : '') + '). Re-upload index.html, style.css & script.js together, then hard-refresh.';
+        startupBanner(msg);
+        throw new Error(msg);
+    }
+    const htmlVersion = (document.querySelector('meta[name="app-version"]') || {}).content;
+    if (htmlVersion !== APP_VERSION) startupBanner('index.html & script.js are from different versions. Re-upload both, then hard-refresh.');
+}
+
 const firebaseConfig = {
   apiKey: "AIzaSyAe2qcNrIGYBh8VW_rp8ASRi1G6tkqUZMA",
   authDomain: "perfumery-planner.firebaseapp.com",
@@ -566,6 +593,13 @@ async function openNotesLog(panel) {
 // CORE APP LOGIC / NAV
 // ==========================================
 function setActivePage(pageId) {
+    if (!auth.currentUser && pageId !== 'signedout') {   // signed out: only the welcome screen is available
+        document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+        document.getElementById('page-signedout').style.display = 'block';
+        document.getElementById('drawer').classList.remove('open');
+        document.getElementById('drawer-overlay').classList.remove('show');
+        return;
+    }
     currentPageId = pageId;
     document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
     document.getElementById('page-' + pageId).style.display = 'block';
@@ -1857,6 +1891,7 @@ refreshUnitUI();
 onAuthStateChanged(auth, async (user) => {
     if (user) {
         document.getElementById('sign-in-btn').style.display = 'none';
+        document.getElementById('fab-root').style.display = 'flex';
         document.getElementById('user-info').style.display = 'flex';
         document.getElementById('user-avatar').onerror = function () { this.onerror = null; this.src = initialsAvatarURI(user.displayName); };
         document.getElementById('user-avatar').src = user.photoURL || initialsAvatarURI(user.displayName);
@@ -1868,8 +1903,11 @@ onAuthStateChanged(auth, async (user) => {
         setActivePage('dashboard');
     } else {
         document.getElementById('sign-in-btn').style.display = 'block';
+        document.getElementById('fab-root').style.display = 'none';
         document.getElementById('user-info').style.display = 'none';
         document.getElementById('brand-user').style.display = 'none';
+        document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+        document.getElementById('page-signedout').style.display = 'block';
     }
 });
 
@@ -1877,7 +1915,9 @@ document.getElementById('user-avatar').onclick = openProfileModal;
 document.getElementById('profile-btn').onclick = () => { document.getElementById('drawer').classList.remove('open'); document.getElementById('drawer-overlay').classList.remove('show'); openProfileModal(); };
 document.getElementById('history-btn').onclick = openHistoryModal;
 
-document.getElementById('sign-in-btn').onclick = () => signInWithPopup(auth, provider).catch(err => toast('Sign-in failed: ' + err.message, 'error'));
+const doSignIn = () => signInWithPopup(auth, provider).catch(err => toast('Sign-in failed: ' + err.message, 'error'));
+document.getElementById('sign-in-btn').onclick = doSignIn;
+document.getElementById('landing-signin-btn').onclick = doSignIn;
 document.getElementById('sign-out-btn').onclick = () => signOut(auth);
 
 // ==========================================
@@ -2052,3 +2092,5 @@ document.getElementById('wishlist-form').addEventListener('submit', async (e) =>
         btn.disabled = false;
     }
 });
+
+window.__latelierReady = true;
