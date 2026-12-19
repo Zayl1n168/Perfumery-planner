@@ -6,8 +6,8 @@ import { initializeFirestore, collection, addDoc, query, where, getDocs, serverT
 // ==========================================
 // STARTUP SELF-CHECK (catches mismatched or cached index.html / script.js)
 // ==========================================
-const APP_VERSION = '2026-12-18-collab';
-const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'formula-form', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-wishlist', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
+const APP_VERSION = '2026-12-19-live';
+const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'desc-count', 'description-input', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'fab-root', 'formula-form', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'palette-btn', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-shared', 'search-wishlist', 'shared-badge', 'shared-filters', 'shared-grid', 'sheet-root', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'stock-export-csv', 'stock-export-json', 'stock-import-btn', 'stock-import-input', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-export-csv', 'wish-export-json', 'wish-import-btn', 'wish-import-input', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
 function startupBanner(msg) {
     let el = document.getElementById('latelier-banner');
     if (!el) {
@@ -56,7 +56,6 @@ let editFormulaId = null;
 let currentMode = "perfume";
 let currentPageId = "dashboard";
 let userCache = {};                      // uid -> { displayName, photoURL }
-let sharedCaches = { my: [], accords: [] };
 let editMeta = null;                     // while editing an existing formula: { ownerUid, rev, snapshot }
 const ACCORDS = [
     'Aldehydic', 'Amber', 'Animalic', 'Aquatic', 'Aromatic', 'Balsamic', 'Boozy', 'Chocolate',
@@ -100,10 +99,13 @@ async function ensureOwnProfile(user) {
         const ref = doc(db, 'users', user.uid);
         const snap = await getDoc(ref);
         if (!snap.exists()) {
-            await setDoc(ref, fallback);
+            await setDoc(ref, { ...fallback, theme: { palette: themePref.palette, mode: themePref.mode } });
             userCache[user.uid] = fallback;
         } else {
             userCache[user.uid] = { ...snap.data() };
+            const cloudTheme = snap.data().theme;
+            if (isValidTheme(cloudTheme)) { if (cloudTheme.palette !== themePref.palette || cloudTheme.mode !== themePref.mode) setThemePref(cloudTheme, { sync: false }); }
+            else syncThemeToCloud();
             if ((snap.data().photoURL || '') !== fallback.photoURL) {
                 await setDoc(ref, { photoURL: fallback.photoURL }, { merge: true });
                 userCache[user.uid].photoURL = fallback.photoURL;
@@ -114,6 +116,17 @@ async function ensureOwnProfile(user) {
         console.warn('Profile sync failed (are the new Firestore rules published?)', err);
         userCache[user.uid] = userCache[user.uid] || fallback;
     }
+}
+
+function countUp(el, target, fmt, duration = 900) {
+    if (!isFinite(target) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(target); return; }
+    const start = performance.now();
+    const step = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        el.textContent = fmt(target * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(step); else el.textContent = fmt(target);
+    };
+    requestAnimationFrame(step);
 }
 
 function timeAgo(ts) {
@@ -130,7 +143,8 @@ function snapshotOf(d) {
     return {
         name: d.name || '', baseAmount: d.baseAmount || 0, creationType: d.creationType || 'Original',
         inspiredName: d.inspiredName || '', isAccord: d.isAccord === true, composition: d.composition || [],
-        pyramid: d.pyramid || null, concentration: d.concentration || '', bottleCost: d.bottleCost || 0
+        pyramid: d.pyramid || null, concentration: d.concentration || '', bottleCost: d.bottleCost || 0,
+        description: d.description || ''
     };
 }
 
@@ -146,6 +160,7 @@ function diffSummary(prev, next) {
     if (changed.length) parts.push('Changed amount of ' + changed.join(', '));
     if (JSON.stringify(prev.pyramid || null) !== JSON.stringify(next.pyramid || null)) parts.push('Edited notes pyramid');
     if ((prev.name || '') !== (next.name || '')) parts.push('Renamed');
+    if ((prev.description || '') !== (next.description || '')) parts.push('Edited write-up');
     if (['baseAmount', 'concentration', 'bottleCost', 'creationType', 'inspiredName'].some(k => String(prev[k] || '') !== String(next[k] || ''))) parts.push('Edited details');
     return (parts.join(' · ') || 'No changes').slice(0, 220);
 }
@@ -374,7 +389,7 @@ function manageBatchModal(batchData) {
             bodyHTML: `
                 <div class="field">
                     <label class="input-label">Notes</label>
-                    <textarea id="modal-batch-notes" placeholder="Dilution tweaks, scent evolution, next steps…">${batchData.notes || ''}</textarea>
+                    <textarea id="modal-batch-notes" placeholder="Dilution tweaks, scent evolution, next steps…">${escHTML(batchData.notes || '')}</textarea>
                 </div>
             `,
             actions: [
@@ -435,7 +450,8 @@ function editInventoryModal(item) {
 
 // ---------- Share ----------
 async function openShareModal(formulaId) {
-    const entry = [...feedCaches.my, ...feedCaches.accords, ...feedCaches.home].find(f => f.id === formulaId);
+    const reg = docRegistry[formulaId];
+    const entry = reg ? { id: formulaId, data: reg.data } : [...feedCaches.my, ...feedCaches.accords, ...feedCaches.home].find(f => f.id === formulaId);
     if (!entry) return;
     let editors = [...(entry.data.editors || [])];
     await ensureProfiles(editors);
@@ -601,8 +617,11 @@ function setActivePage(pageId) {
         return;
     }
     currentPageId = pageId;
+    closeSheet();
     document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
-    document.getElementById('page-' + pageId).style.display = 'block';
+    const pageEl = document.getElementById('page-' + pageId);
+    pageEl.style.display = 'block';
+    pageEl.classList.remove('page-enter'); void pageEl.offsetWidth; pageEl.classList.add('page-enter');
     document.getElementById('drawer').classList.remove('open');
     document.getElementById('drawer-overlay').classList.remove('show');
     document.querySelectorAll('.drawer-item').forEach(i => i.classList.toggle('active', i.dataset.page === pageId));
@@ -612,6 +631,7 @@ function setActivePage(pageId) {
     if (pageId === 'home') loadFeed('home');
     if (pageId === 'my') loadFeed('my');
     if (pageId === 'accords') loadFeed('accords');
+    if (pageId === 'shared') loadShared();
     if (pageId === 'batches') loadBatches();
     if (pageId === 'inventory') renderInventoryList();
     if (pageId === 'wishlist') renderWishlistList();
@@ -680,7 +700,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
     const maxPct = Math.max(...pts.map(p => p.pct));
     const scaleMax = Math.min(100, Math.max(10, Math.ceil(maxPct / 10) * 10));
 
-    const rings = mini ? '' : [0.25, 0.5, 0.75, 1].map(f =>
+    const rings = [...(mini ? [0.5, 1] : [0.25, 0.5, 0.75, 1])].map(f =>
         `<circle cx="${center}" cy="${center}" r="${(maxR * f).toFixed(1)}" class="compass-ring" />`
     ).join('');
 
@@ -697,8 +717,8 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
 
     const polygonPoints = dataPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-    const dots = mini ? '' : dataPoints.map(p =>
-        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" class="compass-dot" />`
+    const dots = dataPoints.map(p =>
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${mini ? 6 : 3}" class="compass-dot" />`
     ).join('');
 
     const labels = mini ? '' : pts.map(p => {
@@ -711,7 +731,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
     }).join('');
 
     const svg = `<svg viewBox="${mini ? '0 0 280 280' : '-58 -12 396 304'}" class="${mini ? 'compass-mini' : 'compass-svg'}" preserveAspectRatio="xMidYMid meet">
-        ${rings}${spokes}<polygon points="${polygonPoints}" class="compass-fill" />${dots}${labels}
+        ${rings}${spokes}<path d="M${polygonPoints.split(' ').join(' L')} Z" pathLength="1" class="compass-fill" />${dots}${labels}
     </svg>`;
 
     if (mini) return svg;
@@ -731,7 +751,7 @@ function groupCategoriesByTier(comp) {
 function tierCategoryHTML(comp) {
     const grouped = groupCategoriesByTier(comp);
     const rows = ['Top', 'Heart', 'Base'].map(tier => grouped[tier].length
-        ? `<div class="recipe-tier"><b>${tier}</b><span class="note-chips">${grouped[tier].map(c => `<span class="note-chip t-${tier.toLowerCase()}">${c}</span>`).join('')}</span></div>` : '').join('');
+        ? `<div class="recipe-tier"><b>${tier}</b><span class="note-chips">${grouped[tier].map(c => `<span class="note-chip t-${tier.toLowerCase()}">${escHTML(c)}</span>`).join('')}</span></div>` : '').join('');
     return rows || '<div class="recipe-tier" style="color:var(--text-light);">No notes logged yet.</div>';
 }
 
@@ -741,8 +761,9 @@ function ingredientRowsHTML(comp, baseMl) {
     comp.forEach(c => {
         const nm = (c.name || '').toLowerCase().trim();
         const planned = !inventoryNameSet.has(nm) && wishlistNameSet.has(nm);
-        const pill = c.type ? `<span class="tier-pill t-${c.type.toLowerCase()}">${c.type.charAt(0)}</span>` : '';
-        rows.push(`<div class="recipe-item"><span>${pill}${c.name}${planned ? ' <span class="badge badge-neutral" style="font-size:0.58rem; padding:2px 6px;">planned</span>' : ''}</span><b>${fmtAmount(parseFloat(c.ml || 0), nm)}</b></div>`);
+        const tk = ['top', 'heart', 'base'].includes((c.type || '').toLowerCase()) ? c.type.toLowerCase() : null;
+        const pill = tk ? `<span class="tier-pill t-${tk}">${tk.charAt(0).toUpperCase()}</span>` : '';
+        rows.push(`<div class="recipe-item"><span>${pill}${escHTML(c.name)}${planned ? ' <span class="badge badge-neutral" style="font-size:0.58rem; padding:2px 6px;">planned</span>' : ''}</span><b>${fmtAmount(parseFloat(c.ml || 0), nm)}</b></div>`);
     });
     return rows.join('');
 }
@@ -761,6 +782,11 @@ function computeAccordTotals(comp) {
 // ==========================================
 // FORMULA BUILDER
 // ==========================================
+function updateDescCount() {
+    document.getElementById('desc-count').innerText = document.getElementById('description-input').value.length;
+}
+document.getElementById('description-input').addEventListener('input', updateDescCount);
+
 function toggleInspiredField() {
     const box = document.getElementById('inspired-box');
     const type = document.getElementById('creation-type').value;
@@ -795,7 +821,7 @@ const PYR_TIERS = [['top', 'Top'], ['heart', 'Heart'], ['base', 'Base']];
 let pyramidNotes = { top: [], heart: [], base: [] };
 
 function escHTML(str) {
-    return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    return String(str == null ? '' : str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
 function hasPyramid(p) { return !!p && PYR_TIERS.some(([k]) => (p[k] || []).length); }
@@ -939,6 +965,8 @@ function isEditingAsCollaborator() {
 
 function fillForm(data) {
     document.getElementById('name').value = data.name || '';
+    document.getElementById('description-input').value = data.description || '';
+    updateDescCount();
     document.getElementById('manual-base-input').value = data.baseAmount || 0;
     document.getElementById('creation-type').value = data.creationType || 'Original';
     document.getElementById('inspired-name').value = data.inspiredName || '';
@@ -1009,121 +1037,165 @@ function matchesSearch(name, term) {
     return !term || (name || '').toLowerCase().includes(term.toLowerCase());
 }
 
+const docRegistry = {};   // formula id -> { data, type, opts }  (feeds the detail sheet)
+
+function cardHTML(id, data, type, opts = {}) {
+    const defaultView = type === 'home' ? 'notes' : 'ingredients';
+    const isAccord = data.isAccord === true;
+    const comp = data.composition || [];
+    const baseMl = parseFloat(data.baseAmount || 0);
+    const bottleCost = parseFloat(data.bottleCost || 0);
+    let ingredientCost = 0;
+    comp.forEach(c => { ingredientCost += (parseFloat(c.ml || 0) * priceForMaterial((c.name || '').toLowerCase().trim())); });
+    const { totals, pureOils } = computeAccordTotals(comp);
+    const materialsUnit = comp.reduce((sum, c) => sum + mlToUnit(parseFloat(c.ml || 0), densityFor(c.name)), 0);
+    const safeName = escHTML(data.name || 'Untitled');
+    const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${escHTML(data.inspiredName)}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
+    const me = auth.currentUser ? auth.currentUser.uid : null;
+    const editorsList = data.editors || [];
+    const isOwner = me === data.uid;
+    const canEdit = isOwner || editorsList.includes(me);
+    const restricted = !canEdit && data.public && data.publicVisibility === 'notes';
+    const showBy = type === 'home' || opts.shared;
+    const byLine = showBy
+        ? `<div class="card-by">${avatarHTML(userCache[data.uid], 'xs')}<span>by ${isOwner ? 'you' : escHTML(profileName(data.uid))}</span></div>`
+        : ((isOwner && editorsList.length) ? `<div class="card-by">${editorsList.slice(0, 4).map(u => avatarHTML(userCache[u], 'xs')).join('')}<span>Shared with ${editorsList.length}</span></div>` : '');
+    const compassHTML = pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : '';
+    const descHTML = data.description ? `<p class="card-desc">${escHTML(data.description)}</p>` : '';
+    const tags = `
+        ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : (canEdit ? '<div class="specimen-tag is-shared">Shared</div>' : ''))}
+        ${data.concentration && !isAccord ? `<div class="specimen-tag-left">${escHTML(data.concentration)}</div>` : ''}
+    `;
+
+    if (restricted) {
+        return `
+            <div class="panel">
+                ${tags}
+                <div class="card-head"><div>
+                    <h3 class="card-title">${safeName}</h3>
+                    <div class="card-sub">${typeLabel}</div>
+                    ${byLine}
+                </div></div>
+                ${descHTML}
+                <div class="card-body-row">
+                    ${compassHTML}
+                    <div class="recipe-list">${notesViewHTML(data, comp)}</div>
+                </div>
+                <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
+            </div>`;
+    }
+
+    return `
+        <div class="panel">
+            ${tags}
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">${safeName}</h3>
+                    <div class="card-sub">${typeLabel}</div>
+                    ${byLine}
+                </div>
+                <div class="card-figures">
+                    <strong>${money(ingredientCost)}</strong>
+                    <small>${fmtNum(pureOils + baseMl, 4)} mL total</small>
+                    ${unit === 'mg' ? `<small>${fmtNum(materialsUnit, 3)} mg materials</small>` : ''}
+                    ${bottleCost > 0 ? `<small>All-in: ${money(ingredientCost + bottleCost)}</small>` : ''}
+                </div>
+            </div>
+            ${descHTML}
+            <div class="view-toggle chip-row">
+                <button type="button" class="chip-option view-chip ${defaultView === 'notes' ? 'selected' : ''}" data-view="notes">Notes</button>
+                <button type="button" class="chip-option view-chip ${defaultView === 'ingredients' ? 'selected' : ''}" data-view="ingredients">Ingredients</button>
+            </div>
+            <div class="card-body-row">
+                ${compassHTML}
+                <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${notesViewHTML(data, comp)}</div>
+                <div class="recipe-list view-panel view-ingredients ${defaultView === 'ingredients' ? 'active' : ''}">${ingredientRowsHTML(comp, baseMl)}</div>
+            </div>
+            <div class="action-row">
+                ${canEdit ? `
+                    <button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Make Batch</button>
+                    <button class="btn-secondary act-edit" data-id="${id}" data-mode="${isAccord ? 'accord' : 'perfume'}">Edit</button>
+                    ${isOwner ? `<button class="btn-secondary act-share" data-id="${id}">Share</button>` : ''}
+                    <button class="btn-secondary act-notes" data-id="${id}">Notes log</button>
+                    ${isOwner ? `<button class="btn-danger act-del-form" data-id="${id}" data-type="${type}">Delete</button>` : ''}
+                ` : `<button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Mix This</button>`}
+            </div>
+            ${canEdit ? `<div class="notes-log" data-id="${id}" data-owner="${data.uid}" style="display:none;"></div>` : ''}
+        </div>`;
+}
+
+function tileHTML(id, data, type, opts, index) {
+    const me = auth.currentUser ? auth.currentUser.uid : null;
+    const editorsList = data.editors || [];
+    const isOwner = me === data.uid;
+    const comp = data.composition || [];
+    const { totals, pureOils } = computeAccordTotals(comp);
+    const compass = pureOils > 0 ? buildAccordCompass(totals, pureOils, true) : '<span class="tile-glyph">✦</span>';
+    const showBy = type === 'home' || opts.shared;
+    const sub = showBy ? `by ${isOwner ? 'you' : escHTML(profileName(data.uid))}`
+        : (data.public ? 'Published' : ((isOwner && editorsList.length) ? `Shared with ${editorsList.length}` : 'Private'));
+    const dot = data.public ? 'dot-public' : ((isOwner && !editorsList.length) ? 'dot-private' : 'dot-shared');
+    const conc = (data.concentration && !data.isAccord) ? `<span class="tile-conc">${escHTML(data.concentration)}</span>` : '<span></span>';
+    const name = escHTML(data.name || 'Untitled');
+    return `<button type="button" class="tile" data-id="${id}" style="--i:${Math.min(index, 14)}" aria-label="Open ${name}">
+        <div class="tile-flags">${conc}<span class="tile-dot ${dot}"></span></div>
+        <div class="tile-compass">${compass}</div>
+        <div class="tile-name">${name}</div>
+        <div class="tile-by">${showBy ? avatarHTML(userCache[data.uid], 'xs') : ''}<span>${sub}</span></div>
+    </button>`;
+}
+
 function renderFeedCards(containerId, docsArr, type, term, opts = {}) {
     const container = document.getElementById(containerId);
     const filtered = docsArr.filter(d => matchesSearch(d.data.name, term));
-    const defaultView = type === 'home' ? 'notes' : 'ingredients';
+    container.className = '';
 
     if (!docsArr.length) {
-        container.innerHTML = emptyStateHTML('🌿', type === 'home'
+        container.innerHTML = emptyStateHTML('🌿', opts.emptyMsg || (type === 'home'
             ? 'No public formulas yet. Be the first to publish one from My Notebook.'
             : type === 'accords'
                 ? 'No accords yet. Build a reusable blend with "+ New Accord".'
-                : 'Your notebook is empty. Start your first formula.');
+                : 'Your notebook is empty. Start your first formula.'));
         return;
     }
     if (!filtered.length) {
-        container.innerHTML = emptyStateHTML('🔍', `Nothing matches "${term}".`);
+        container.innerHTML = emptyStateHTML('🔍', `Nothing matches "${escHTML(term)}".`);
         return;
     }
 
-    container.innerHTML = '';
-    filtered.forEach(({ id, data }) => {
-        const isAccord = data.isAccord === true;
-        const comp = data.composition || [];
-        const baseMl = parseFloat(data.baseAmount || 0);
-        const bottleCost = parseFloat(data.bottleCost || 0);
-        let ingredientCost = 0;
-        comp.forEach(c => {
-            const ml = parseFloat(c.ml || 0);
-            const nm = (c.name || "").toLowerCase().trim();
-            ingredientCost += (ml * priceForMaterial(nm));
-        });
-        const { totals, pureOils } = computeAccordTotals(comp);
-        const materialsUnit = comp.reduce((sum, c) => sum + mlToUnit(parseFloat(c.ml || 0), densityFor(c.name)), 0);
-        const safeName = (data.name || 'Untitled').replace(/'/g, "\\'");
-        const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${data.inspiredName}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
-        const me = auth.currentUser ? auth.currentUser.uid : null;
-        const editorsList = data.editors || [];
-        const isOwner = me === data.uid;
-        const canEdit = isOwner || editorsList.includes(me);
-        const restricted = !canEdit && data.public && data.publicVisibility === 'notes';
-        const showBy = type === 'home' || opts.shared;
-        const byLine = showBy
-            ? `<div class="card-by">${avatarHTML(userCache[data.uid], 'xs')}<span>by ${isOwner ? 'you' : escHTML(profileName(data.uid))}</span></div>`
-            : ((isOwner && editorsList.length) ? `<div class="card-by">${editorsList.slice(0, 4).map(u => avatarHTML(userCache[u], 'xs')).join('')}<span>Shared with ${editorsList.length}</span></div>` : '');
-        const compassHTML = pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : '';
-
-        const tags = `
-            ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : (canEdit ? '<div class="specimen-tag is-shared">Shared</div>' : ''))}
-            ${data.concentration && !isAccord ? `<div class="specimen-tag-left">${data.concentration}</div>` : ''}
-        `;
-
-        if (restricted) {
-            container.insertAdjacentHTML('beforeend', `
-                <div class="panel">
-                    ${tags}
-                    <div class="card-head">
-                        <div>
-                            <h3 class="card-title">${data.name || "Untitled"}</h3>
-                            <div class="card-sub">${typeLabel}</div>
-                            ${byLine}
-                        </div>
-                    </div>
-                    <div class="card-body-row">
-                        ${compassHTML}
-                        <div class="recipe-list">${notesViewHTML(data, comp)}</div>
-                    </div>
-                    <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
-                </div>`);
-            return;
-        }
-
-        container.insertAdjacentHTML('beforeend', `
-            <div class="panel">
-                ${tags}
-                <div class="card-head">
-                    <div>
-                        <h3 class="card-title">${data.name || "Untitled"}</h3>
-                        <div class="card-sub">${typeLabel}</div>
-                            ${byLine}
-                    </div>
-                    <div class="card-figures">
-                        <strong>${money(ingredientCost)}</strong>
-                        <small>${fmtNum(pureOils + baseMl, 4)} mL total</small>
-                        ${unit === 'mg' ? `<small>${fmtNum(materialsUnit, 3)} mg materials</small>` : ''}
-                        ${bottleCost > 0 ? `<small>All-in: ${money(ingredientCost + bottleCost)}</small>` : ''}
-                    </div>
-                </div>
-                <div class="view-toggle chip-row">
-                    <button type="button" class="chip-option view-chip ${defaultView === 'notes' ? 'selected' : ''}" data-view="notes">Notes</button>
-                    <button type="button" class="chip-option view-chip ${defaultView === 'ingredients' ? 'selected' : ''}" data-view="ingredients">Ingredients</button>
-                </div>
-                <div class="card-body-row">
-                    ${compassHTML}
-                    <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${notesViewHTML(data, comp)}</div>
-                    <div class="recipe-list view-panel view-ingredients ${defaultView === 'ingredients' ? 'active' : ''}">${ingredientRowsHTML(comp, baseMl)}</div>
-                </div>
-                <div class="action-row">
-                    ${canEdit ? `
-                        <button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Make Batch</button>
-                        <button class="btn-secondary act-edit" data-id="${id}" data-mode="${isAccord ? 'accord' : 'perfume'}">Edit</button>
-                        ${isOwner ? `<button class="btn-secondary act-share" data-id="${id}">Share</button>` : ''}
-                        <button class="btn-secondary act-notes" data-id="${id}">Notes log</button>
-                        ${isOwner ? `<button class="btn-danger act-del-form" data-id="${id}" data-type="${type}">Delete</button>` : ''}
-                    ` : `<button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Mix This</button>`}
-                </div>
-                ${canEdit ? `<div class="notes-log" data-id="${id}" data-owner="${data.uid}" style="display:none;"></div>` : ''}
-            </div>`);
-    });
+    container.className = 'tile-grid' + (opts.animate === false ? ' no-anim' : '');
+    container.innerHTML = filtered.map(({ id, data }, i) => {
+        docRegistry[id] = { data, type, opts };
+        return tileHTML(id, data, type, opts, i);
+    }).join('');
 }
 
-function renderSharedCards(type, term) {
-    const wrap = document.getElementById('shared-wrap-' + type);
-    if (!wrap) return;
-    const docs = sharedCaches[type] || [];
-    wrap.style.display = docs.length ? 'block' : 'none';
-    if (docs.length) renderFeedCards('shared-' + type, docs, type, term, { shared: true });
+// ---------- detail sheet ----------
+function openSheet(id) {
+    const reg = docRegistry[id];
+    if (!reg) return;
+    document.getElementById('sheet-root').innerHTML = `
+        <div class="sheet-overlay" id="sheet-overlay">
+            <div class="sheet" role="dialog" aria-modal="true">
+                <button type="button" class="sheet-close" aria-label="Close">&times;</button>
+                <div class="sheet-grab"></div>
+                ${cardHTML(id, reg.data, reg.type, reg.opts)}
+            </div>
+        </div>`;
+    document.body.style.overflow = 'hidden';
+}
+function closeSheet() {
+    const root = document.getElementById('sheet-root');
+    if (root && root.innerHTML) { root.innerHTML = ''; document.body.style.overflow = ''; }
+}
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('modal-root').innerHTML) closeModal(); else closeSheet();
+});
+
+function reloadAfterChange(type) {
+    closeSheet();
+    if (type === 'shared') loadShared(); else loadFeed(type);
 }
 
 async function loadFeed(type) {
@@ -1131,6 +1203,7 @@ async function loadFeed(type) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
+    container.className = '';
     container.innerHTML = skeletonHTML();
     await syncAllData();
 
@@ -1138,33 +1211,77 @@ async function loadFeed(type) {
         const me = auth.currentUser.uid;
         let q = query(collection(db, "formulas"), where("uid", "==", me));
         if (type === 'home') q = query(collection(db, "formulas"), where("public", "==", true));
-        const wantsShared = type !== 'home';
+        const snap = await getDocs(q);
 
-        const [snap, sharedSnap] = await Promise.all([
-            getDocs(q),
-            wantsShared
-                ? getDocs(query(collection(db, "formulas"), where("editors", "array-contains", me))).catch(err => { console.warn('Shared-with-me query failed', err); return null; })
-                : Promise.resolve(null)
-        ]);
-
-        const keep = (data) => {
+        const docsArr = [];
+        snap.forEach(d => {
+            const data = d.data();
             const isAccord = data.isAccord === true;
-            return !((type === 'home' && isAccord) || (type === 'my' && isAccord) || (type === 'accords' && !isAccord));
-        };
-        const docsArr = []; snap.forEach(d => { if (keep(d.data())) docsArr.push({ id: d.id, data: d.data() }); });
-        const sharedArr = []; if (sharedSnap) sharedSnap.forEach(d => { if (keep(d.data())) sharedArr.push({ id: d.id, data: d.data() }); });
-
-        await ensureProfiles([...docsArr, ...sharedArr].flatMap(f => [f.data.uid, ...(type === 'home' ? [] : (f.data.editors || []))]));
+            if ((type === 'home' && isAccord) || (type === 'my' && isAccord) || (type === 'accords' && !isAccord)) return;
+            docsArr.push({ id: d.id, data });
+        });
+        await ensureProfiles(docsArr.flatMap(f => [f.data.uid, ...(type === 'home' ? [] : (f.data.editors || []))]));
 
         feedCaches[type] = docsArr;
-        if (wantsShared) sharedCaches[type] = sharedArr;
         const term = (document.getElementById('search-' + type) || {}).value || '';
-        renderFeedCards(containerId, docsArr, type, term);
-        if (wantsShared) renderSharedCards(type, term);
+        renderFeedCards(containerId, docsArr, type, term, { animate: true });
     } catch (err) {
-        container.innerHTML = `<div class="error-state">Couldn't load this feed: ${err.message}</div>`;
+        container.innerHTML = `<div class="error-state">Couldn't load this feed: ${escHTML(err.message)}</div>`;
     }
 }
+
+// ---------- Shared tab ----------
+let sharedFilter = 'with-me';
+const sharedData = { withMe: [], byMe: [] };
+
+function setSharedBadge(n) {
+    const el = document.getElementById('shared-badge');
+    el.innerText = n; el.style.display = n > 0 ? 'inline-block' : 'none';
+}
+async function refreshSharedBadge() {
+    try {
+        const snap = await getDocs(query(collection(db, 'formulas'), where('editors', 'array-contains', auth.currentUser.uid)));
+        setSharedBadge(snap.size !== undefined ? snap.size : snap.docs.length);
+    } catch (err) { console.warn('Shared badge failed', err); }
+}
+
+function renderSharedGrid(animate = true) {
+    const f = sharedFilter;
+    const term = (document.getElementById('search-shared') || {}).value || '';
+    const docs = f === 'by-me' ? sharedData.byMe
+        : sharedData.withMe.filter(d => f === 'perfumes' ? !d.data.isAccord : (f === 'accords' ? d.data.isAccord === true : true));
+    const emptyMsg = f === 'by-me'
+        ? 'You haven\'t shared anything yet. Open a formula & tap Share to invite a collaborator.'
+        : 'Nothing has been shared with you yet. When someone adds you as a collaborator, it shows up here.';
+    renderFeedCards('shared-grid', docs, 'shared', term, { shared: f !== 'by-me', animate, emptyMsg });
+}
+
+async function loadShared() {
+    const grid = document.getElementById('shared-grid');
+    grid.className = ''; grid.innerHTML = skeletonHTML();
+    await syncAllData();
+    try {
+        const me = auth.currentUser.uid;
+        const [a, b] = await Promise.all([
+            getDocs(query(collection(db, 'formulas'), where('editors', 'array-contains', me))),
+            getDocs(query(collection(db, 'formulas'), where('uid', '==', me)))
+        ]);
+        sharedData.withMe = []; a.forEach(d => sharedData.withMe.push({ id: d.id, data: d.data() }));
+        sharedData.byMe = []; b.forEach(d => { if ((d.data().editors || []).length) sharedData.byMe.push({ id: d.id, data: d.data() }); });
+        await ensureProfiles([...sharedData.withMe, ...sharedData.byMe].flatMap(f => [f.data.uid, ...(f.data.editors || [])]));
+        setSharedBadge(sharedData.withMe.length);
+        renderSharedGrid(true);
+    } catch (err) {
+        grid.innerHTML = `<div class="error-state">Couldn't load shared formulas: ${escHTML(err.message)}</div>`;
+    }
+}
+document.getElementById('shared-filters').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip-option');
+    if (!chip) return;
+    sharedFilter = chip.dataset.filter;
+    document.querySelectorAll('#shared-filters .chip-option').forEach(c => c.classList.toggle('selected', c === chip));
+    renderSharedGrid(true);
+});
 
 function renderBatchCards(term) {
     const list = document.getElementById('batch-list');
@@ -1194,7 +1311,7 @@ function renderBatchCards(term) {
             <div class="batch-panel ${isBottled ? 'is-bottled' : ''}">
                 <div class="batch-head">
                     <div>
-                        <h3 class="batch-title">${data.batchName || "Unnamed Batch"}</h3>
+                        <h3 class="batch-title">${escHTML(data.batchName || "Unnamed Batch")}</h3>
                         <span class="badge ${isBottled ? 'badge-bottled' : 'badge-macerating'}">${isBottled ? 'Bottled' : `Macerating · Day ${diffDays}`}</span>
                         ${!data.formulaId ? '<span class="badge badge-manual">Manually Logged</span>' : ''}
                     </div>
@@ -1208,11 +1325,11 @@ function renderBatchCards(term) {
                 ${(comp.length || baseMl > 0) ? `
                     <div class="recipe-list" style="margin-top:14px;">
                         ${baseMl > 0 ? `<div class="recipe-item"><span>Carrier / Base</span><b>${fmtNum(parseFloat(baseMl), 6)} mL</b></div>` : ''}
-                        ${comp.map(c => `<div class="recipe-item"><span>${c.name}</span><b>${fmtAmount(parseFloat(c.ml || 0), c.name)}</b></div>`).join('')}
+                        ${comp.map(c => `<div class="recipe-item"><span>${escHTML(c.name)}</span><b>${fmtAmount(parseFloat(c.ml || 0), c.name)}</b></div>`).join('')}
                     </div>
                 ` : ''}
 
-                ${data.notes ? `<div class="batch-notes">${data.notes}</div>` : ''}
+                ${data.notes ? `<div class="batch-notes">${escHTML(data.notes)}</div>` : ''}
 
                 <div class="action-row">
                     <button class="btn-secondary act-manage-batch" data-id="${id}">Notes &amp; Status</button>
@@ -1334,7 +1451,9 @@ async function loadDashboard() {
         invSnap.forEach(d => { const x = d.data(); stockValue += (x.qty || 0) * ((x.price || 0) / (x.size || 1)); });
         document.getElementById('dash-tiles').innerHTML = [
             ['Perfumes', perfumeCount], ['Accords', accordCount], ['Active Batches', activeBatches], ['Stock Value', money(stockValue)]
-        ].map(([label, val]) => `<div class="stat-box"><span>${label}</span><strong>${val}</strong></div>`).join('');
+        ].map(([label, val]) => `<div class="stat-box"><span>${label}</span><strong>0</strong></div>`).join('');
+        const targets = [perfumeCount, accordCount, activeBatches, stockValue];
+        document.querySelectorAll('#dash-tiles strong').forEach((el, i) => countUp(el, targets[i], i === 3 ? money : (v) => String(Math.round(v))));
 
         // Batches nearing ready: macerating, has a target, within 3 days or overdue
         const nearing = [];
@@ -1432,7 +1551,7 @@ document.getElementById('export-btn').onclick = async () => {
             formulas.push({
                 name: data.name, baseAmount: data.baseAmount || 0, creationType: data.creationType || 'Original',
                 inspiredName: data.inspiredName || '', isAccord: data.isAccord === true, composition: data.composition || [],
-                concentration: data.concentration || '', bottleCost: data.bottleCost || 0, pyramid: data.pyramid || null
+                concentration: data.concentration || '', bottleCost: data.bottleCost || 0, pyramid: data.pyramid || null, description: data.description || ''
             });
         });
         if (!formulas.length) { toast('Nothing to export yet.', 'error'); return; }
@@ -1468,7 +1587,7 @@ document.getElementById('import-file-input').addEventListener('change', async (e
             await createFormula({
                 name: f.name || 'Untitled', baseAmount: parseFloat(f.baseAmount || 0), creationType: f.creationType || 'Original',
                 inspiredName: f.inspiredName || '', isAccord: f.isAccord === true, composition: f.composition || [],
-                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0), pyramid: f.pyramid || null,
+                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0), pyramid: f.pyramid || null, description: String(f.description || '').slice(0, 1500),
                 public: false, publicVisibility: 'full'
             });
         }
@@ -1509,6 +1628,7 @@ function renderWishlistRows(term) {
                 </div>
                 <div class="inv-right">
                     <div class="inv-actions">
+                        <button class="btn-primary act-purchase" data-id="${id}" aria-label="Mark as purchased">Purchased</button>
                         <button class="btn-secondary act-edit-wish" data-id="${id}" aria-label="Edit wishlist item">Edit</button>
                         <button class="btn-danger act-del-wish" data-id="${id}" aria-label="Remove wishlist item">&times;</button>
                     </div>
@@ -1565,11 +1685,200 @@ function editWishlistModal(item) {
 }
 
 // ==========================================
+// STOCKROOM / WISHLIST: IMPORT, EXPORT, MARK AS PURCHASED
+// ==========================================
+function parseCSV(text, delim = ',') {
+    const rows = []; let row = [], field = '', inQ = false;
+    text = text.replace(/^\uFEFF/, '');
+    const endRow = () => { row.push(field); field = ''; if (row.some(x => x.trim() !== '')) rows.push(row); row = []; };
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (inQ) {
+            if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+            else field += c;
+        } else if (c === '"') inQ = true;
+        else if (c === delim) { row.push(field); field = ''; }
+        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+        else field += c;
+    }
+    if (field !== '' || row.length) endRow();
+    return rows;
+}
+const csvCell = (v) => { const t = String(v == null ? '' : v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+
+function downloadFile(filename, content, mime) {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+const STOCK_ALIASES = {
+    name: ['name', 'material', 'item', 'ingredient', 'product'],
+    size: ['size', 'sizeml', 'bottlesize', 'bottlesizeml', 'volume', 'volumeml', 'bottle'],
+    qty: ['qty', 'qtyml', 'quantity', 'quantityml', 'stock', 'stockml', 'currentstock', 'currentstockml', 'remaining', 'remainingml', 'amount', 'amountml'],
+    price: ['price', 'cost', 'totalcost', 'totalprice', 'estimatedcost', 'estimatedprice', 'estimatedtotalcost'],
+    density: ['density', 'densitygml', 'gml'],
+    lowStock: ['lowstock', 'lowstockml', 'lowstockalert', 'lowstockalertml', 'reorderat', 'reorder']
+};
+const normHeader = (h) => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const cleanNum = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : null; };
+
+function normalizeStockItem(raw) {
+    const m = {};
+    Object.entries(raw || {}).forEach(([k, v]) => {
+        const nk = normHeader(k);
+        for (const [field, names] of Object.entries(STOCK_ALIASES)) if (names.includes(nk) && m[field] === undefined) m[field] = v;
+    });
+    const name = String(m.name || '').trim().slice(0, 80);
+    const size = cleanNum(m.size), price = cleanNum(m.price);
+    if (!name || !(size > 0) || price === null || price < 0) return null;
+    return { name, size, price, qty: cleanNum(m.qty), density: cleanNum(m.density), lowStock: cleanNum(m.lowStock) };
+}
+
+function parseStockFile(text, filename) {
+    const trimmed = text.trim();
+    let rawItems;
+    if (/\.json$/i.test(filename) || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        const parsed = JSON.parse(trimmed);
+        rawItems = Array.isArray(parsed) ? parsed : (parsed.items || []);
+    } else {
+        const first = trimmed.split(/\r?\n/)[0];
+        const rows = parseCSV(trimmed, (first.includes(';') && !first.includes(',')) ? ';' : ',');
+        if (rows.length < 2) return { items: [], skipped: 0 };
+        rawItems = rows.slice(1).map(r => { const o = {}; rows[0].forEach((hd, i) => { o[hd] = r[i]; }); return o; });
+    }
+    const items = []; let skipped = 0;
+    rawItems.forEach(r => { const it = normalizeStockItem(r); if (it) items.push(it); else skipped++; });
+    return { items, skipped };
+}
+
+function exportStock(kind, format) {
+    const list = kind === 'inventory' ? inventoryItemsCache : wishlistItemsCache;
+    if (!list.length) { toast('Nothing to export yet.', 'error'); return; }
+    const label = kind === 'inventory' ? 'stockroom' : 'wishlist';
+    const stamp = new Date().toISOString().slice(0, 10);
+    const items = list.map(({ data: d }) => kind === 'inventory'
+        ? { name: d.name, size: d.size, qty: d.qty, price: d.price, density: d.density || null, lowStock: d.lowStock || null }
+        : { name: d.name, size: d.size, price: d.price, density: d.density || null });
+    if (format === 'json') {
+        downloadFile(`latelier-${label}-${stamp}.json`, JSON.stringify({ source: "L'Atelier", type: label, units: 'mL', exportedAt: new Date().toISOString(), items }, null, 2), 'application/json');
+    } else {
+        const cols = kind === 'inventory' ? ['name', 'size_ml', 'qty_ml', 'price', 'density', 'low_stock_ml'] : ['name', 'size_ml', 'price', 'density'];
+        const rows = items.map(i => kind === 'inventory' ? [i.name, i.size, i.qty, i.price, i.density, i.lowStock] : [i.name, i.size, i.price, i.density]);
+        downloadFile(`latelier-${label}-${stamp}.csv`, [cols, ...rows].map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
+    }
+    toast(`Exported ${items.length} item${items.length === 1 ? '' : 's'}.`);
+}
+
+function stockImportPickerModal(items, kind, existingByName) {
+    const label = kind === 'inventory' ? 'stockroom' : 'wishlist';
+    return new Promise((resolve) => {
+        const rows = items.map((it, i) => {
+            const dup = existingByName.get(it.name.toLowerCase());
+            return `<label class="import-row">
+                <input type="checkbox" class="stock-check" data-idx="${i}" ${dup ? '' : 'checked'} style="width:auto;">
+                <span class="import-main"><b>${escHTML(it.name)}</b>
+                    <span class="import-sub">${fmtNum(it.size, 4)} mL · ${money(it.price)}${it.density ? ' · ' + it.density + ' g/mL' : ''}</span></span>
+                ${dup ? '<span class="badge badge-low" title="Ticking this updates the existing item">Already here · will update</span>' : '<span class="badge badge-neutral">New</span>'}
+            </label>`;
+        }).join('');
+        const body = openModal({
+            title: 'Import to ' + (kind === 'inventory' ? 'Stockroom' : 'Wishlist'),
+            desc: `Found ${items.length} item${items.length === 1 ? '' : 's'}. Items already in your ${label} start unticked; tick one to update it instead of adding a duplicate. Amounts are read as mL.`,
+            bodyHTML: `<button type="button" class="btn-text" id="stock-select-all">Select / deselect all</button><div class="import-list">${rows}</div>`,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
+                { label: 'Import Selected', className: 'btn-primary', onClick: () => {
+                    const chosen = Array.from(body.querySelectorAll('.stock-check:checked')).map(c => items[parseInt(c.dataset.idx, 10)]);
+                    closeModal(); resolve(chosen);
+                }}
+            ]
+        });
+        let all = true;
+        body.querySelector('#stock-select-all').onclick = () => { all = !all; body.querySelectorAll('.stock-check').forEach(c => c.checked = all); };
+    });
+}
+
+async function handleStockImport(kind, file) {
+    try {
+        const { items, skipped } = parseStockFile(await file.text(), file.name);
+        if (!items.length) { toast('No usable rows found. Each row needs a name, a size & a price.', 'error'); return; }
+        const cache = kind === 'inventory' ? inventoryItemsCache : wishlistItemsCache;
+        const byName = new Map(cache.map(e => [(e.data.name || '').toLowerCase().trim(), e]));
+        const chosen = await stockImportPickerModal(items, kind, byName);
+        if (!chosen || !chosen.length) return;
+        let added = 0, updated = 0;
+        for (const it of chosen) {
+            const existing = byName.get(it.name.toLowerCase());
+            if (existing) {
+                const patch = { size: it.size, price: it.price };
+                if (it.density) patch.density = it.density;
+                if (kind === 'inventory') { if (it.qty !== null) patch.qty = it.qty; if (it.lowStock) patch.lowStock = it.lowStock; }
+                await updateDoc(doc(db, kind, existing.id), patch); updated++;
+            } else {
+                const base = { name: it.name, size: it.size, price: it.price, density: it.density || null, uid: auth.currentUser.uid };
+                if (kind === 'inventory') { base.qty = it.qty !== null ? it.qty : it.size; base.lowStock = it.lowStock || null; }
+                await addDoc(collection(db, kind), base); added++;
+            }
+        }
+        toast(`Imported ${added} new${updated ? ', updated ' + updated : ''}${skipped ? ' (' + skipped + ' rows skipped)' : ''}.`);
+        await (kind === 'inventory' ? renderInventoryList() : renderWishlistList());
+        await syncAllData();
+    } catch (err) { toast("Couldn't read that file: " + err.message, 'error'); }
+}
+
+function purchaseModal(item) {
+    const d0 = item.density || 1, u = unitLabel();
+    const already = inventoryNameSet.has((item.name || '').toLowerCase().trim());
+    return new Promise((resolve) => {
+        openModal({
+            title: 'Mark as purchased',
+            desc: `Moves “${escHTML(item.name)}” into your Stockroom with the real numbers.${already ? ' You already have this in the Stockroom, so this adds a second entry.' : ''}`,
+            bodyHTML: `<div class="grid-2">
+                <div class="field"><label class="input-label">Bottle size (${u})</label><input type="number" id="pur-size" step="any" value="${fmtNum(mlToUnit(item.size || 0, d0), displayDp())}"></div>
+                <div class="field"><label class="input-label">Price paid ($)</label><input type="number" id="pur-price" step="0.01" value="${item.price}"></div>
+                <div class="field"><label class="input-label">Amount you have (${u})</label><input type="number" id="pur-qty" step="any" value="${fmtNum(mlToUnit(item.size || 0, d0), displayDp())}"></div>
+                <div class="field"><label class="input-label">Low-stock alert (${u})</label><input type="number" id="pur-low" step="any" placeholder="optional"></div>
+                <div class="field"><label class="input-label">Density (g/mL)</label><input type="number" id="pur-density" step="any" value="${item.density || ''}" placeholder="default 1"></div>
+            </div>`,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); resolve(null); } },
+                { label: 'Move to Stockroom', className: 'btn-primary', onClick: () => {
+                    const density = parseFloat(document.getElementById('pur-density').value) || null;
+                    const d = density || 1;
+                    const size = unitToMl(parseFloat(document.getElementById('pur-size').value || 0), d);
+                    if (!(size > 0)) { toast('Enter the bottle size first.', 'error'); return; }
+                    const low = document.getElementById('pur-low').value;
+                    resolve({
+                        name: item.name, size, density,
+                        price: parseFloat(document.getElementById('pur-price').value || 0),
+                        qty: unitToMl(parseFloat(document.getElementById('pur-qty').value || 0), d),
+                        lowStock: low ? unitToMl(parseFloat(low), d) : null
+                    });
+                    closeModal();
+                }}
+            ]
+        });
+    });
+}
+
+document.getElementById('stock-export-json').onclick = () => exportStock('inventory', 'json');
+document.getElementById('stock-export-csv').onclick = () => exportStock('inventory', 'csv');
+document.getElementById('wish-export-json').onclick = () => exportStock('wishlist', 'json');
+document.getElementById('wish-export-csv').onclick = () => exportStock('wishlist', 'csv');
+document.getElementById('stock-import-btn').onclick = () => document.getElementById('stock-import-input').click();
+document.getElementById('wish-import-btn').onclick = () => document.getElementById('wish-import-input').click();
+[['stock-import-input', 'inventory'], ['wish-import-input', 'wishlist']].forEach(([id, kind]) => {
+    document.getElementById(id).addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) handleStockImport(kind, f); });
+});
+
+// ==========================================
 // SEARCH WIRING
 // ==========================================
-document.getElementById('search-home').addEventListener('input', (e) => renderFeedCards('cards', feedCaches.home, 'home', e.target.value));
-document.getElementById('search-my').addEventListener('input', (e) => { renderFeedCards('my-cards', feedCaches.my, 'my', e.target.value); renderSharedCards('my', e.target.value); });
-document.getElementById('search-accords').addEventListener('input', (e) => { renderFeedCards('accord-list', feedCaches.accords, 'accords', e.target.value); renderSharedCards('accords', e.target.value); });
+document.getElementById('search-home').addEventListener('input', (e) => renderFeedCards('cards', feedCaches.home, 'home', e.target.value, { animate: false }));
+document.getElementById('search-my').addEventListener('input', (e) => renderFeedCards('my-cards', feedCaches.my, 'my', e.target.value, { animate: false }));
+document.getElementById('search-accords').addEventListener('input', (e) => renderFeedCards('accord-list', feedCaches.accords, 'accords', e.target.value, { animate: false }));
+document.getElementById('search-shared').addEventListener('input', () => renderSharedGrid(false));
 document.getElementById('search-batches').addEventListener('input', (e) => renderBatchCards(e.target.value));
 document.getElementById('search-inventory').addEventListener('input', (e) => renderInventoryRows(e.target.value));
 document.getElementById('search-wishlist').addEventListener('input', (e) => renderWishlistRows(e.target.value));
@@ -1579,9 +1888,14 @@ document.getElementById('search-wishlist').addEventListener('input', (e) => rend
 // ==========================================
 document.body.addEventListener('click', async (e) => {
 
+    // Tiles open the detail sheet; the sheet closes via X / backdrop
+    const tile = e.target.closest('.tile');
+    if (tile) { openSheet(tile.dataset.id); return; }
+    if (e.target.id === 'sheet-overlay' || e.target.closest('.sheet-close')) { closeSheet(); return; }
+
     // Share
     const shareBtn = e.target.closest('.act-share');
-    if (shareBtn) { openShareModal(shareBtn.dataset.id); return; }
+    if (shareBtn) { const sid = shareBtn.dataset.id; closeSheet(); openShareModal(sid); return; }
 
     // Notes log: toggle / add / delete
     const notesBtn = e.target.closest('.act-notes');
@@ -1696,7 +2010,7 @@ document.body.addEventListener('click', async (e) => {
             try {
                 await deleteFormulaCascade(delFormBtn.dataset.id);
                 toast('Formula deleted.');
-                loadFeed(delFormBtn.dataset.type);
+                reloadAfterChange(delFormBtn.dataset.type);
             } catch (err) { toast("Delete failed: " + err.message, 'error'); }
         }
         return;
@@ -1744,6 +2058,24 @@ document.body.addEventListener('click', async (e) => {
                 toast('Material removed.');
                 renderInventoryList();
             } catch (err) { toast("Delete failed: " + err.message, 'error'); }
+        }
+        return;
+    }
+
+    // Mark wishlist item as purchased -> moves it into the Stockroom
+    const purchaseBtn = e.target.closest('.act-purchase');
+    if (purchaseBtn) {
+        const entry = wishlistItemsCache.find(i => i.id === purchaseBtn.dataset.id);
+        if (!entry) return;
+        const result = await purchaseModal(entry.data);
+        if (result) {
+            try {
+                await addDoc(collection(db, 'inventory'), { ...result, uid: auth.currentUser.uid });
+                await deleteDoc(doc(db, 'wishlist', entry.id));
+                toast(`“${result.name}” is now in your Stockroom.`);
+                await renderWishlistList();
+                await syncAllData();
+            } catch (err) { toast("Couldn't move it: " + err.message, 'error'); }
         }
         return;
     }
@@ -1821,24 +2153,70 @@ document.getElementById('fab-new-perfume').onclick = () => prepareForm(null, 'pe
 document.getElementById('fab-new-accord').onclick = () => prepareForm(null, 'accord');
 
 // ==========================================
-// THEME TOGGLE
+// THEMES: colour sets + light / dark / auto, synced to your profile
 // ==========================================
+const PALETTES = [{"id": "amber", "name": "Amber & Gold", "light": ["#EEF0E9", "#A9762E", "#221D26"], "dark": ["#0B0B09", "#C9A646", "#F1EDE1"]}, {"id": "plum", "name": "Midnight Plum", "light": ["#F1EEF3", "#7A3E9D", "#241B2E"], "dark": ["#0F0A14", "#B98AE0", "#F1EAF6"]}, {"id": "sage", "name": "Sage Garden", "light": ["#EDF1EA", "#4F7A52", "#1F2A22"], "dark": ["#0C110D", "#8FBE8A", "#EAF1EA"]}, {"id": "rose", "name": "Rosewater", "light": ["#F6EEEE", "#B64860", "#2E1D22"], "dark": ["#140B0E", "#E58A9C", "#F7ECEE"]}, {"id": "ocean", "name": "Ocean Glass", "light": ["#EAF1F4", "#1F7A94", "#14262E"], "dark": ["#090F13", "#5CC0DB", "#E6F2F6"]}, {"id": "saffron", "name": "Saffron Spice", "light": ["#F6EFE3", "#BA6A0A", "#2B1F10"], "dark": ["#120D07", "#F0A03C", "#F6EEDF"]}, {"id": "lavender", "name": "Lavender Mist", "light": ["#EEEDF6", "#6C63C9", "#1F1D33"], "dark": ["#0C0C16", "#A59CF2", "#ECECFA"]}, {"id": "cherry", "name": "Cherry Noir", "light": ["#F3ECEC", "#A3182F", "#2A1215"], "dark": ["#0D0708", "#E0425C", "#F6EAEC"]}, {"id": "citrus", "name": "Citrus Grove", "light": ["#F2F4E4", "#7E9B1C", "#232A14"], "dark": ["#0E1008", "#BEDB4A", "#F0F4E0"]}, {"id": "teal", "name": "Deep Teal", "light": ["#E8F1F0", "#0E8078", "#102A2A"], "dark": ["#070F0F", "#3FCBBE", "#E2F4F2"]}, {"id": "graphite", "name": "Graphite", "light": ["#EFEFF0", "#3C4A5C", "#1C1C1F"], "dark": ["#0B0B0C", "#9FB3C8", "#EEEEF0"]}, {"id": "coral", "name": "Coral Sunset", "light": ["#F9EEE9", "#E0603E", "#2D1A14"], "dark": ["#140A07", "#FF8A63", "#FAEEE8"]}];
+const THEME_KEY = 'theme2';
 const themeBtn = document.getElementById('theme-toggle-btn');
 const themeIcon = document.getElementById('theme-icon');
 const SUN_PATH = '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>';
 const MOON_PATH = '<path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/>';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const isValidTheme = (t) => !!t && PALETTES.some(p => p.id === t.palette) && ['light', 'dark', 'auto'].includes(t.mode);
 
-function applyTheme(isDark) {
-    document.body.classList.toggle('dark-mode', isDark);
-    themeIcon.innerHTML = isDark ? SUN_PATH : MOON_PATH;
-    themeBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+function loadThemePref() {
+    try { const t = JSON.parse(localStorage.getItem(THEME_KEY)); if (isValidTheme(t)) return { palette: t.palette, mode: t.mode }; } catch (err) { /* fall through */ }
+    return { palette: 'amber', mode: localStorage.getItem('theme') === 'dark' ? 'dark' : 'light' };   // carries over the old toggle
 }
-applyTheme(localStorage.getItem('theme') === 'dark');
-themeBtn.onclick = () => {
-    const isDark = !document.body.classList.contains('dark-mode');
-    applyTheme(isDark);
-    localStorage.setItem('theme', isDark ? 'dark' : 'light');
-};
+let themePref = loadThemePref();
+const themeIsDark = () => themePref.mode === 'dark' || (themePref.mode === 'auto' && darkQuery.matches);
+
+function applyThemePref() {
+    const dark = themeIsDark();
+    document.body.classList.toggle('dark-mode', dark);
+    document.body.dataset.palette = themePref.palette;
+    themeIcon.innerHTML = dark ? SUN_PATH : MOON_PATH;
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = getComputedStyle(document.body).getPropertyValue('--surface').trim() || '#ffffff';
+}
+async function syncThemeToCloud() {
+    if (!auth.currentUser) return;
+    try { await setDoc(doc(db, 'users', auth.currentUser.uid), { theme: { palette: themePref.palette, mode: themePref.mode } }, { merge: true }); }
+    catch (err) { console.warn('Theme sync failed (are the updated Firestore rules published?)', err); }
+}
+function setThemePref(next, { sync = true } = {}) {
+    document.body.classList.add('theme-fade');
+    clearTimeout(setThemePref.t); setThemePref.t = setTimeout(() => document.body.classList.remove('theme-fade'), 500);
+    themePref = { ...themePref, ...next };
+    localStorage.setItem(THEME_KEY, JSON.stringify(themePref));
+    applyThemePref();
+    if (sync) syncThemeToCloud();
+}
+darkQuery.addEventListener('change', () => { if (themePref.mode === 'auto') applyThemePref(); });
+applyThemePref();
+themeBtn.onclick = () => setThemePref({ mode: themeIsDark() ? 'light' : 'dark' });
+
+function openAppearanceModal() {
+    const swatches = () => PALETTES.map(p => { const c = themeIsDark() ? p.dark : p.light; return `<button type="button" class="swatch ${p.id === themePref.palette ? 'selected' : ''}" data-palette="${p.id}"><span class="swatch-colors"><i style="background:${c[0]}"></i><i style="background:${c[1]}"></i><i style="background:${c[2]}"></i></span><span class="swatch-name">${p.name}</span></button>`; }).join('');
+    const modes = () => [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match device']].map(([m, l]) => `<button type="button" class="chip-option ${themePref.mode === m ? 'selected' : ''}" data-mode="${m}">${l}</button>`).join('');
+    const body = openModal({
+        title: 'Appearance',
+        desc: 'Pick a colour set & a mode. Your choice follows you to every device you sign in on.',
+        bodyHTML: `<div class="field"><label class="input-label">Mode</label><div class="chip-row" id="mode-chips">${modes()}</div></div>
+                   <div class="field"><label class="input-label">Colour set</label><div class="swatch-grid" id="swatch-grid">${swatches()}</div></div>`,
+        actions: [{ label: 'Done', className: 'btn-primary', onClick: closeModal }]
+    });
+    body.closest('.modal-card').style.maxWidth = '560px';
+    const refresh = () => { body.querySelector('#mode-chips').innerHTML = modes(); body.querySelector('#swatch-grid').innerHTML = swatches(); };
+    body.addEventListener('click', (e) => {
+        const m = e.target.closest('[data-mode]');
+        if (m) { setThemePref({ mode: m.dataset.mode }); refresh(); return; }
+        const sw = e.target.closest('.swatch');
+        if (sw) { setThemePref({ palette: sw.dataset.palette }); refresh(); }
+    });
+}
+document.getElementById('palette-btn').onclick = openAppearanceModal;
 
 // ==========================================
 // UNIT SWITCH
@@ -1858,7 +2236,8 @@ function refreshUnitUI() {
 function rerenderCurrentPage() {
     const feedIds = { home: 'cards', my: 'my-cards', accords: 'accord-list' };
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
-    if (feedIds[currentPageId]) { renderFeedCards(feedIds[currentPageId], feedCaches[currentPageId], currentPageId, val('search-' + currentPageId)); if (sharedCaches[currentPageId]) renderSharedCards(currentPageId, val('search-' + currentPageId)); }
+    if (feedIds[currentPageId]) renderFeedCards(feedIds[currentPageId], feedCaches[currentPageId], currentPageId, val('search-' + currentPageId), { animate: false });
+    else if (currentPageId === 'shared') renderSharedGrid(false);
     else if (currentPageId === 'batches') renderBatchCards(val('search-batches'));
     else if (currentPageId === 'inventory') renderInventoryRows(val('search-inventory'));
     else if (currentPageId === 'wishlist') renderWishlistRows(val('search-wishlist'));
@@ -1900,12 +2279,14 @@ onAuthStateChanged(auth, async (user) => {
         const brandUser = document.getElementById('brand-user');
         brandUser.innerText = profileName(user.uid).toUpperCase();
         brandUser.style.display = 'inline';
+        refreshSharedBadge();
         setActivePage('dashboard');
     } else {
         document.getElementById('sign-in-btn').style.display = 'block';
         document.getElementById('fab-root').style.display = 'none';
         document.getElementById('user-info').style.display = 'none';
         document.getElementById('brand-user').style.display = 'none';
+        closeSheet(); setSharedBadge(0);
         document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
         document.getElementById('page-signedout').style.display = 'block';
     }
@@ -1967,6 +2348,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
             creationType: document.getElementById('creation-type').value,
             inspiredName: document.getElementById('inspired-name').value,
             isAccord: currentMode === "accord",
+            description: document.getElementById('description-input').value.trim(),
             composition,
             pyramid: (currentMode === 'accord' || !hasPyramid(pyramidNotes)) ? null : { top: pyramidNotes.top, heart: pyramidNotes.heart, base: pyramidNotes.base },
             concentration: currentMode === 'accord' ? '' : document.getElementById('concentration-select').value,

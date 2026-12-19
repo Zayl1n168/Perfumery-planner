@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>L'Atelier — Perfumery Planner</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
-    <meta name="app-version" content="2026-12-18-collab">
-    <link rel="stylesheet" href="style.css?v=2026-12-18-collab">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="app-version" content="2026-12-19-live">
+    <link rel="stylesheet" href="style.css?v=2026-12-19-live">
     <script>
     (function () {
         function banner(msg) {
@@ -28,6 +29,14 @@
     </script>
 </head>
 <body>
+    <script>
+    (function () { try {
+        var t = JSON.parse(localStorage.getItem('theme2') || 'null') || {};
+        var dark = t.mode === 'dark' || (t.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) || (!t.mode && localStorage.getItem('theme') === 'dark');
+        if (dark) document.body.classList.add('dark-mode');
+        if (t.palette) document.body.dataset.palette = t.palette;
+    } catch (e) {} })();
+    </script>
 
     <!-- ============ TOPBAR ============ -->
     <nav class="navbar">
@@ -42,6 +51,9 @@
                 <button type="button" id="unit-ml" class="unit-opt active">mL</button>
                 <button type="button" id="unit-mg" class="unit-opt">mg</button>
             </div>
+            <button id="palette-btn" class="icon-btn" aria-label="Appearance & colour sets" title="Appearance">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.9-1 1.5-2-.4-1.1.3-2.2 1.5-2.2H17a4 4 0 0 0 4-4C21 7 17 3 12 3z"/><circle cx="7.6" cy="11.2" r="1"/><circle cx="10.6" cy="7.4" r="1"/><circle cx="15" cy="7.8" r="1"/></svg>
+            </button>
             <button id="theme-toggle-btn" class="icon-btn" aria-label="Toggle dark mode">
                 <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/></svg>
             </button>
@@ -72,6 +84,9 @@
                 <li><button class="drawer-item" data-page="accords">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="10" r="5.5"/><circle cx="15" cy="14" r="5.5"/></svg>
                     My Accords</button></li>
+                <li><button class="drawer-item" data-page="shared">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 13.7c2.6.1 4.5 1.8 4.5 4.3"/></svg>
+                    Shared <span id="shared-badge" class="nav-badge" style="display:none;"></span></button></li>
                 <li><button class="drawer-item" data-page="batches">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3h4"/><path d="M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 6.9 21h10.2a1.6 1.6 0 0 0 1.4-2.5L13 9V3"/><line x1="8.5" y1="15" x2="15.5" y2="15"/></svg>
                     My Batches</button></li>
@@ -94,7 +109,7 @@
             <div class="page-wrap">
 
                 <!-- Signed-out welcome -->
-                <div id="page-signedout" class="page">
+                <div id="page-signedout" class="page narrow">
                     <div class="dash-hero">
                         <div class="eyebrow">Perfumery Planner</div>
                         <h2>Welcome to L'Atelier</h2>
@@ -104,7 +119,7 @@
                 </div>
 
                 <!-- Dashboard -->
-                <div id="page-dashboard" class="page">
+                <div id="page-dashboard" class="page narrow">
                     <div class="dash-hero">
                         <div class="eyebrow" id="dash-hero-date">Overview</div>
                         <h2 id="dash-hero-title">Dashboard</h2>
@@ -153,10 +168,6 @@
                     </div>
                     <div class="toolbar"><input type="text" id="search-my" placeholder="Search your formulas…"></div>
                     <div id="my-cards"></div>
-                    <div id="shared-wrap-my" class="shared-wrap" style="display:none;">
-                        <h3 class="section-title">Shared with me</h3>
-                        <div id="shared-my"></div>
-                    </div>
                 </div>
 
                 <!-- Accords -->
@@ -168,14 +179,27 @@
                     </div>
                     <div class="toolbar"><input type="text" id="search-accords" placeholder="Search accords…"></div>
                     <div id="accord-list"></div>
-                    <div id="shared-wrap-accords" class="shared-wrap" style="display:none;">
-                        <h3 class="section-title">Shared with me</h3>
-                        <div id="shared-accords"></div>
+                </div>
+
+                <!-- Shared -->
+                <div id="page-shared" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Collaboration</div>
+                        <h2>Shared</h2>
+                        <p>Formulas & accords you're working on with other people.</p>
                     </div>
+                    <div class="chip-row shared-filters" id="shared-filters">
+                        <button type="button" class="chip-option selected" data-filter="with-me">Shared with me</button>
+                        <button type="button" class="chip-option" data-filter="perfumes">Perfumes</button>
+                        <button type="button" class="chip-option" data-filter="accords">Accords</button>
+                        <button type="button" class="chip-option" data-filter="by-me">Shared by me</button>
+                    </div>
+                    <div class="toolbar"><input type="text" id="search-shared" placeholder="Search shared formulas…"></div>
+                    <div id="shared-grid"></div>
                 </div>
 
                 <!-- Batches -->
-                <div id="page-batches" class="page">
+                <div id="page-batches" class="page narrow">
                     <div class="feed-header">
                         <div class="eyebrow">In progress</div>
                         <h2>My Batches</h2>
@@ -189,7 +213,7 @@
                 </div>
 
                 <!-- Stockroom -->
-                <div id="page-inventory" class="page">
+                <div id="page-inventory" class="page narrow">
                     <div class="feed-header">
                         <div class="eyebrow">Materials</div>
                         <h2>Stockroom</h2>
@@ -215,12 +239,18 @@
                         </div>
                         <button type="submit" class="btn-primary">Add to Stock</button>
                     </form>
+                    <div class="notebook-toolbar-actions">
+                        <button type="button" id="stock-export-json" class="btn-secondary">Export JSON</button>
+                        <button type="button" id="stock-export-csv" class="btn-secondary">Export CSV</button>
+                        <button type="button" id="stock-import-btn" class="btn-secondary">Import</button>
+                        <input type="file" id="stock-import-input" accept=".json,.csv,application/json,text/csv" class="visually-hidden">
+                    </div>
                     <div class="toolbar"><input type="text" id="search-inventory" placeholder="Search materials…"></div>
                     <div id="inventory-list"></div>
                 </div>
 
                 <!-- Wishlist -->
-                <div id="page-wishlist" class="page">
+                <div id="page-wishlist" class="page narrow">
                     <div class="feed-header">
                         <div class="eyebrow">Planning</div>
                         <h2>Wishlist</h2>
@@ -240,12 +270,18 @@
                         </div>
                         <button type="submit" class="btn-primary">Add to Wishlist</button>
                     </form>
+                    <div class="notebook-toolbar-actions">
+                        <button type="button" id="wish-export-json" class="btn-secondary">Export JSON</button>
+                        <button type="button" id="wish-export-csv" class="btn-secondary">Export CSV</button>
+                        <button type="button" id="wish-import-btn" class="btn-secondary">Import</button>
+                        <input type="file" id="wish-import-input" accept=".json,.csv,application/json,text/csv" class="visually-hidden">
+                    </div>
                     <div class="toolbar"><input type="text" id="search-wishlist" placeholder="Search wishlist…"></div>
                     <div id="wishlist-list"></div>
                 </div>
 
                 <!-- Formula Creator -->
-                <div id="page-create" class="page">
+                <div id="page-create" class="page narrow">
                     <div class="feed-header">
                         <div class="eyebrow" id="create-eyebrow">Formula</div>
                         <h2 id="create-title">Create Formula</h2>
@@ -317,6 +353,12 @@
                             </div>
                         </div>
 
+                        <div id="description-section" style="margin-top:20px;">
+                            <label class="input-label">Write-up (optional)</label>
+                            <textarea id="description-input" maxlength="1500" rows="4" placeholder="The story behind it: inspiration, mood, how it wears…"></textarea>
+                            <div class="field-hint"><span id="desc-count">0</span>/1500 · Visible to anyone who can see this formula, even when you share notes only.</div>
+                        </div>
+
                         <hr>
 
                         <div class="stats-panel" style="flex-direction:column; align-items:stretch; gap:18px;">
@@ -369,9 +411,10 @@
         <button id="fab-btn" aria-label="Create new">+</button>
     </div>
 
+    <div id="sheet-root"></div>
     <div id="modal-root"></div>
     <div id="toast-root"></div>
 
-    <script type="module" src="script.js?v=2026-12-18-collab"></script>
+    <script type="module" src="script.js?v=2026-12-19-live"></script>
 </body>
 </html>
