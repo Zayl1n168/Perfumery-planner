@@ -6,8 +6,8 @@ import { initializeFirestore, collection, addDoc, query, where, getDocs, serverT
 // ==========================================
 // STARTUP SELF-CHECK (catches mismatched or cached index.html / script.js)
 // ==========================================
-const APP_VERSION = '2026-12-19-live';
-const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'desc-count', 'description-input', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'fab-root', 'formula-form', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'palette-btn', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-shared', 'search-wishlist', 'shared-badge', 'shared-filters', 'shared-grid', 'sheet-root', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'stock-export-csv', 'stock-export-json', 'stock-import-btn', 'stock-import-input', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-export-csv', 'wish-export-json', 'wish-import-btn', 'wish-import-input', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
+const APP_VERSION = '2026-12-20-studio';
+const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'admin-filters', 'admin-list', 'admin-nav-li', 'admin-tabs', 'admin-tiles', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'desc-count', 'description-input', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'fab-root', 'formula-form', 'gender-chips', 'gender-field', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'palette-btn', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-admin', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-shared', 'search-wishlist', 'shared-badge', 'shared-filters', 'shared-grid', 'sheet-root', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'stock-export-csv', 'stock-export-json', 'stock-import-btn', 'stock-import-input', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-export-csv', 'wish-export-json', 'wish-import-btn', 'wish-import-input', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
 function startupBanner(msg) {
     let el = document.getElementById('latelier-banner');
     if (!el) {
@@ -56,6 +56,7 @@ let editFormulaId = null;
 let currentMode = "perfume";
 let currentPageId = "dashboard";
 let userCache = {};                      // uid -> { displayName, photoURL }
+let isAdminUser = false;
 let editMeta = null;                     // while editing an existing formula: { ownerUid, rev, snapshot }
 const ACCORDS = [
     'Aldehydic', 'Amber', 'Animalic', 'Aquatic', 'Aromatic', 'Balsamic', 'Boozy', 'Chocolate',
@@ -99,10 +100,12 @@ async function ensureOwnProfile(user) {
         const ref = doc(db, 'users', user.uid);
         const snap = await getDoc(ref);
         if (!snap.exists()) {
-            await setDoc(ref, { ...fallback, theme: { palette: themePref.palette, mode: themePref.mode } });
+            await setDoc(ref, { ...fallback, theme: { palette: themePref.palette, mode: themePref.mode }, ...(customThemes.length ? { customThemes } : {}) });
             userCache[user.uid] = fallback;
         } else {
             userCache[user.uid] = { ...snap.data() };
+            if (Array.isArray(snap.data().customThemes)) { customThemes = sanitizeCustomThemes(snap.data().customThemes); localStorage.setItem(CUSTOM_KEY, JSON.stringify(customThemes)); applyThemePref(); }
+            else if (customThemes.length) syncCustomThemesToCloud();
             const cloudTheme = snap.data().theme;
             if (isValidTheme(cloudTheme)) { if (cloudTheme.palette !== themePref.palette || cloudTheme.mode !== themePref.mode) setThemePref(cloudTheme, { sync: false }); }
             else syncThemeToCloud();
@@ -143,7 +146,7 @@ function snapshotOf(d) {
     return {
         name: d.name || '', baseAmount: d.baseAmount || 0, creationType: d.creationType || 'Original',
         inspiredName: d.inspiredName || '', isAccord: d.isAccord === true, composition: d.composition || [],
-        pyramid: d.pyramid || null, concentration: d.concentration || '', bottleCost: d.bottleCost || 0,
+        pyramid: d.pyramid || null, concentration: d.concentration || '', bottleCost: d.bottleCost || 0, gender: genderOf(d),
         description: d.description || ''
     };
 }
@@ -159,6 +162,9 @@ function diffSummary(prev, next) {
     if (removed.length) parts.push('Removed ' + removed.join(', '));
     if (changed.length) parts.push('Changed amount of ' + changed.join(', '));
     if (JSON.stringify(prev.pyramid || null) !== JSON.stringify(next.pyramid || null)) parts.push('Edited notes pyramid');
+    const fixSet = (x) => (x.composition || []).filter(isFixative).map(c => (c.name || '').toLowerCase()).sort().join('|');
+    if (fixSet(prev) !== fixSet(next)) parts.push('Changed fixative marks');
+    if (genderOf(prev) !== genderOf(next)) parts.push('Changed intended-for');
     if ((prev.name || '') !== (next.name || '')) parts.push('Renamed');
     if ((prev.description || '') !== (next.description || '')) parts.push('Edited write-up');
     if (['baseAmount', 'concentration', 'bottleCost', 'creationType', 'inspiredName'].some(k => String(prev[k] || '') !== String(next[k] || ''))) parts.push('Edited details');
@@ -230,9 +236,11 @@ function toast(message, type = 'default') {
 // ==========================================
 // MODAL SYSTEM
 // ==========================================
+let modalCleanup = null;
 function closeModal() {
     const root = document.getElementById('modal-root');
     root.innerHTML = '';
+    if (modalCleanup) { const f = modalCleanup; modalCleanup = null; f(); }
 }
 
 function openModal({ title, desc = '', bodyHTML = '', actions }) {
@@ -505,11 +513,13 @@ function openProfileModal() {
     const me = auth.currentUser;
     if (!me) return;
     const current = (userCache[me.uid] && userCache[me.uid].displayName) || firstName(me.displayName);
-    openModal({
+    const pbody = openModal({
         title: 'Your profile',
         desc: 'This name appears on your published formulas & next to your edits on shared ones.',
         bodyHTML: `<div class="field"><label class="input-label">Display name</label><input type="text" id="modal-display-name" maxlength="40" value="${escHTML(current)}"></div>
-                   <p class="field-hint">Google shares your full name; by default only your first name is used here.</p>`,
+                   <p class="field-hint">Google shares your full name; by default only your first name is used here.</p>
+                   <div class="field"><label class="input-label">Your user ID</label><div class="share-add"><input type="text" id="modal-uid" readonly value="${escHTML(me.uid)}"><button type="button" class="btn-secondary" id="copy-uid">Copy</button></div></div>
+                   <p class="field-hint">The site admin can view & moderate formulas, including private ones, only to fix problems.</p>`,
         actions: [
             { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
             { label: 'Save', className: 'btn-primary', onClick: async () => {
@@ -524,6 +534,7 @@ function openProfileModal() {
             }}
         ]
     });
+    pbody.querySelector('#copy-uid').onclick = () => { navigator.clipboard.writeText(me.uid).then(() => toast('User ID copied.'), () => { pbody.querySelector('#modal-uid').select(); toast('Press copy on your keyboard.'); }); };
 }
 
 // ---------- Version conflict ----------
@@ -609,6 +620,7 @@ async function openNotesLog(panel) {
 // CORE APP LOGIC / NAV
 // ==========================================
 function setActivePage(pageId) {
+    if (pageId === 'admin' && !isAdminUser) pageId = 'dashboard';
     if (!auth.currentUser && pageId !== 'signedout') {   // signed out: only the welcome screen is available
         document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
         document.getElementById('page-signedout').style.display = 'block';
@@ -632,6 +644,7 @@ function setActivePage(pageId) {
     if (pageId === 'my') loadFeed('my');
     if (pageId === 'accords') loadFeed('accords');
     if (pageId === 'shared') loadShared();
+    if (pageId === 'admin') loadAdmin();
     if (pageId === 'batches') loadBatches();
     if (pageId === 'inventory') renderInventoryList();
     if (pageId === 'wishlist') renderWishlistList();
@@ -744,7 +757,7 @@ function buildAccordCompass(accordTotals, pureOils, mini = false) {
 
 function groupCategoriesByTier(comp) {
     const byTier = { Top: new Set(), Heart: new Set(), Base: new Set() };
-    comp.forEach(c => { if (byTier[c.type]) byTier[c.type].add(c.category); });
+    comp.forEach(c => { if (!isFixative(c) && byTier[c.type]) byTier[c.type].add(c.category); });
     return { Top: [...byTier.Top], Heart: [...byTier.Heart], Base: [...byTier.Base] };
 }
 
@@ -768,16 +781,77 @@ function ingredientRowsHTML(comp, baseMl) {
     return rows.join('');
 }
 
+// ==========================================
+// FIXATIVES, GENDER & ACCORD VIEW HELPERS
+// ==========================================
+const isFixative = (c) => !!c && c.fixative === true;
+let accordView = localStorage.getItem('accordView') === 'list' ? 'list' : 'rose';
+
+// Fixed colours per accord (Fragrantica-style): the same accord is always the same colour
+const ACCORD_COLORS = {
+    'Aldehydic': '#DADFE6', 'Amber': '#C4781A', 'Animalic': '#8B5A3C', 'Aquatic': '#4FB3E8', 'Aromatic': '#6FA86B',
+    'Balsamic': '#A0613A', 'Boozy': '#A3423A', 'Chocolate': '#5A3320', 'Citrus': '#F5E93D', 'Coconut': '#E9DFC9',
+    'Coffee': '#4A2F20', 'Earthy': '#7A6A4A', 'Floral': '#F16C9A', 'Fresh': '#8EE0E6', 'Fruity': '#F59A3C',
+    'Gourmand': '#B0643A', 'Green': '#4DB04D', 'Herbal': '#2E9E6B', 'Honey': '#E8A91C', 'Leather': '#6B3A28',
+    'Marine': '#2E8FB8', 'Metallic': '#A8B2BD', 'Mossy': '#5E7A3A', 'Musky': '#E6D5F0', 'Nutty': '#B4885A',
+    'Oriental': '#B04A2E', 'Ozonic': '#9ED8F0', 'Powdery': '#F4C8D8', 'Resinous': '#8C5A2B', 'Rummy': '#7A3B2B',
+    'Salty': '#CFD8E0', 'Smoky': '#6E6E73', 'Soapy': '#BFE6F5', 'Spicy': '#D2422E', 'Sweet': '#F58FB5',
+    'Tobacco': '#8A5A2B', 'Tropical': '#FFB347', 'Vanilla': '#F2E3B0', 'Warm Spicy': '#C8623A', 'White Floral': '#F6EAF2', 'Woody': '#76461E'
+};
+function inkFor(hex) {   // readable label colour for a fill
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.38 ? '#1c1a17' : '#ffffff';
+}
+
+// Reads the "intended for" value, including older field names that may already be in your database
+function genderOf(d) {
+    const raw = String((d && (d.gender || d.targetGender || d.audience || d.forGender || d.sex || d.gender_target)) || '').toLowerCase();
+    if (!raw) return '';
+    if (/unisex|neutral|everyone|\ball\b|both/.test(raw)) return 'unisex';
+    if (/women|woman|female|feminine|ladies|\bher\b|^f$/.test(raw)) return 'women';
+    if (/\bmen\b|\bman\b|male|masculine|\bhim\b|^m$/.test(raw)) return 'men';
+    return '';
+}
+const GENDER_LABEL = { men: 'For men', women: 'For women', unisex: 'Unisex' };
+let selectedGender = '';
+const genderFilter = { home: 'all', my: 'all' };
+
+function accordBarsHTML(totals, total) {
+    const rows = ACCORDS.filter(a => totals[a] > 0).map(a => ({ a, pct: totals[a] / total * 100 })).sort((x, y) => y.pct - x.pct);
+    if (!rows.length) return '';
+    const max = rows[0].pct;
+    return `<div class="accord-bars">${rows.map(r => {
+        const col = ACCORD_COLORS[r.a] || '#999999';
+        return `<div class="accord-bar" style="width:${Math.max(28, r.pct / max * 100).toFixed(1)}%; background:${col}; color:${inkFor(col)};" title="${r.a} ${r.pct.toFixed(0)}%">${r.a.toLowerCase()}</div>`;
+    }).join('')}</div>`;
+}
+
+// Both views are rendered; the toggle (remembered per device) decides which one shows
+function accordVizHTML(totals, total, fixNames = []) {
+    const note = fixNames.length ? `<div class="fixative-note">Fixatives left out of the chart: ${fixNames.map(escHTML).join(', ')}</div>` : '';
+    if (!(total > 0)) return fixNames.length ? `<div class="compass-empty">Every ingredient is marked as a fixative, so there is no accord chart to draw.</div>${note}` : '';
+    return `<div class="accord-viz" data-view="${accordView}">
+        <div class="viz-toggle chip-row">
+            <button type="button" class="chip-option viz-chip ${accordView === 'rose' ? 'selected' : ''}" data-view="rose">Accord rose</button>
+            <button type="button" class="chip-option viz-chip ${accordView === 'list' ? 'selected' : ''}" data-view="list">Accord list</button>
+        </div>
+        <div class="viz-rose compass-card">${buildAccordCompass(totals, total, false)}</div>
+        <div class="viz-list">${accordBarsHTML(totals, total)}</div>
+        ${note}
+    </div>`;
+}
+
 function computeAccordTotals(comp) {
     const totals = {}; ACCORDS.forEach(a => totals[a] = 0);
-    let pureOils = 0;
+    let pureOils = 0, chartTotal = 0;
     comp.forEach(c => {
         const ml = parseFloat(c.ml || 0);
         pureOils += ml;
-        if (totals[c.category] !== undefined) totals[c.category] += ml;
+        if (!isFixative(c)) { chartTotal += ml; if (totals[c.category] !== undefined) totals[c.category] += ml; }
     });
-    return { totals, pureOils };
+    return { totals, pureOils, chartTotal };
 }
+
 
 // ==========================================
 // FORMULA BUILDER
@@ -795,7 +869,8 @@ function toggleInspiredField() {
 
 function toggleVisibilityChoice() {
     const box = document.getElementById('visibility-choice');
-    box.style.display = (document.getElementById('public-checkbox').checked && !isEditingAsCollaborator()) ? 'block' : 'none';
+    const lockedOut = isEditingAsCollaborator() && !(isAdminUser && !(editMeta.editors || []).includes(auth.currentUser.uid));
+    box.style.display = (document.getElementById('public-checkbox').checked && !lockedOut) ? 'block' : 'none';
 }
 
 function setVisibilityChip(value) {
@@ -877,8 +952,15 @@ function notesViewHTML(data, comp) {
     return hasPyramid(data.pyramid) ? pyramidHTML(data.pyramid) : tierCategoryHTML(comp);
 }
 
+function setGender(g) {
+    selectedGender = g || '';
+    document.querySelectorAll('#gender-chips .chip-option').forEach(c => c.classList.toggle('selected', c.dataset.gender === selectedGender));
+}
+document.getElementById('gender-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip-option'); if (c) setGender(c.dataset.gender); });
+
 function toggleConcentrationRow() {
     const isAccord = currentMode === 'accord';
+    document.getElementById('gender-field').style.display = isAccord ? 'none' : 'block';
     document.getElementById('pyramid-section').style.display = isAccord ? 'none' : 'block';
     document.getElementById('concentration-bottle-row').style.display = isAccord ? 'none' : 'grid';
 }
@@ -895,6 +977,7 @@ function updateFormulaStats() {
     let totalCost = 0, materialsInUnit = 0;
     let t = 0, h = 0, b = 0;
     const accordTotals = {}; ACCORDS.forEach(a => accordTotals[a] = 0);
+    let chartTotal = 0; const fixNames = [];
 
     rows.forEach(r => {
         const type = r.querySelector('.ing-type').value;
@@ -907,7 +990,8 @@ function updateFormulaStats() {
         if (type === 'Top') t += ml;
         if (type === 'Heart') h += ml;
         if (type === 'Base') b += ml;
-        if (accordTotals[cat] !== undefined) accordTotals[cat] += ml;
+        if (r.querySelector('.fixative-toggle').classList.contains('on')) { if (ml > 0) fixNames.push(r.querySelector('.ing-name').value.trim() || 'Unnamed'); }
+        else { chartTotal += ml; if (accordTotals[cat] !== undefined) accordTotals[cat] += ml; }
 
         totalCost += (ml * priceForMaterial(name));
     });
@@ -936,11 +1020,11 @@ function updateFormulaStats() {
 
     const radarContainer = document.getElementById('accord-radar-container');
     radarContainer.innerHTML = pureOils > 0
-        ? buildAccordCompass(accordTotals, pureOils, false)
-        : `<div class="compass-empty">Add ingredients to see the accord compass take shape.</div>`;
+        ? accordVizHTML(accordTotals, chartTotal, fixNames)
+        : `<div class="compass-empty">Add ingredients to see the accords take shape.</div>`;
 }
 
-function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral' }) {
+function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral', fixative: false }) {
     const container = document.getElementById('ingredient-rows-container');
     const div = document.createElement('div');
     div.className = 'ingredient-row';
@@ -952,8 +1036,11 @@ function createRow(data = { type: 'Top', name: '', ml: '', category: 'Floral' })
         <input type="text" placeholder="Material Name" class="ing-name" value="${safeName}" required>
         <input type="number" step="any" min="0" placeholder="${unitLabel()}" class="ing-ml" value="${shown}" required>
         <select class="ing-cat">${ACCORDS.map(a => `<option value="${a}" ${data.category===a?'selected':''}>${a}</option>`).join('')}</select>
+        <button type="button" class="fixative-toggle ${data.fixative === true ? 'on' : ''}" aria-pressed="${data.fixative === true}" title="Fixative: counted in amounts & cost, but left out of the accord chart">Fix</button>
         <button type="button" class="btn-danger remove-row" aria-label="Remove ingredient">&times;</button>
     `;
+    const fixBtn = div.querySelector('.fixative-toggle');
+    fixBtn.onclick = () => { const on = fixBtn.classList.toggle('on'); fixBtn.setAttribute('aria-pressed', on); updateFormulaStats(); };
     div.querySelector('.remove-row').onclick = () => { div.remove(); updateFormulaStats(); };
     container.appendChild(div);
     updateFormulaStats();
@@ -971,6 +1058,7 @@ function fillForm(data) {
     document.getElementById('creation-type').value = data.creationType || 'Original';
     document.getElementById('inspired-name').value = data.inspiredName || '';
     document.getElementById('concentration-select').value = data.concentration || '';
+    setGender(genderOf(data));
     document.getElementById('bottle-cost-input').value = data.bottleCost || '';
     const p = data.pyramid || {};
     pyramidNotes = { top: [...(p.top || [])], heart: [...(p.heart || [])], base: [...(p.base || [])] };
@@ -996,13 +1084,14 @@ async function prepareForm(id, mode) {
     document.getElementById('ingredient-rows-container').innerHTML = '';
     setVisibilityChip('full');
     pyramidNotes = { top: [], heart: [], base: [] };
+    setGender('');
     await syncAllData();
 
     if (id) {
         const snap = await getDoc(doc(db, "formulas", id));
         if (snap.exists()) {
             const data = snap.data();
-            editMeta = { ownerUid: data.uid, rev: data.rev || 0, snapshot: snapshotOf(data) };
+            editMeta = { ownerUid: data.uid, rev: data.rev || 0, snapshot: snapshotOf(data), editors: data.editors || [] };
             document.getElementById('public-checkbox').checked = data.public || false;
             setVisibilityChip(data.publicVisibility || 'full');
             fillForm(data);
@@ -1012,15 +1101,16 @@ async function prepareForm(id, mode) {
     }
 
     const collab = isEditingAsCollaborator();
+    const adminOnly = collab && isAdminUser && !(editMeta.editors || []).includes(auth.currentUser.uid);
     const banner = document.getElementById('collab-banner');
     if (collab) {
         await ensureProfiles([editMeta.ownerUid]);
-        banner.innerHTML = `Editing <b>${escHTML(profileName(editMeta.ownerUid))}</b>'s ${mode === 'accord' ? 'accord' : 'formula'} as a collaborator. Every save is stored as a new version.`;
+        banner.innerHTML = `Editing <b>${escHTML(profileName(editMeta.ownerUid))}</b>'s ${mode === 'accord' ? 'accord' : 'formula'} as ${adminOnly ? 'an admin' : 'a collaborator'}. Every save is stored as a new version.`;
         banner.style.display = 'block';
     } else {
         banner.style.display = 'none';
     }
-    document.getElementById('publish-toggle-row').style.display = collab ? 'none' : 'flex';
+    document.getElementById('publish-toggle-row').style.display = (collab && !adminOnly) ? 'none' : 'flex';
     document.getElementById('history-btn').style.display = id ? 'inline-block' : 'none';
 
     toggleInspiredField();
@@ -1047,20 +1137,23 @@ function cardHTML(id, data, type, opts = {}) {
     const bottleCost = parseFloat(data.bottleCost || 0);
     let ingredientCost = 0;
     comp.forEach(c => { ingredientCost += (parseFloat(c.ml || 0) * priceForMaterial((c.name || '').toLowerCase().trim())); });
-    const { totals, pureOils } = computeAccordTotals(comp);
+    const { totals, pureOils, chartTotal } = computeAccordTotals(comp);
+    const fixNames = comp.filter(isFixative).map(c => c.name);
     const materialsUnit = comp.reduce((sum, c) => sum + mlToUnit(parseFloat(c.ml || 0), densityFor(c.name)), 0);
     const safeName = escHTML(data.name || 'Untitled');
-    const typeLabel = data.creationType === 'Inspired' ? `Inspired by ${escHTML(data.inspiredName)}` : `Original ${isAccord ? 'Accord' : 'Creation'}`;
+    const gLabel = (!isAccord && genderOf(data)) ? ' · ' + GENDER_LABEL[genderOf(data)] : '';
+    const typeLabel = (data.creationType === 'Inspired' ? `Inspired by ${escHTML(data.inspiredName)}` : `Original ${isAccord ? 'Accord' : 'Creation'}`) + gLabel;
     const me = auth.currentUser ? auth.currentUser.uid : null;
     const editorsList = data.editors || [];
     const isOwner = me === data.uid;
-    const canEdit = isOwner || editorsList.includes(me);
-    const restricted = !canEdit && data.public && data.publicVisibility === 'notes';
+    const adminHere = isAdminUser && type === 'admin';
+    const canEdit = isOwner || editorsList.includes(me) || adminHere;
+    const restricted = !canEdit && !isAdminUser && data.public && data.publicVisibility === 'notes';
     const showBy = type === 'home' || opts.shared;
     const byLine = showBy
         ? `<div class="card-by">${avatarHTML(userCache[data.uid], 'xs')}<span>by ${isOwner ? 'you' : escHTML(profileName(data.uid))}</span></div>`
         : ((isOwner && editorsList.length) ? `<div class="card-by">${editorsList.slice(0, 4).map(u => avatarHTML(userCache[u], 'xs')).join('')}<span>Shared with ${editorsList.length}</span></div>` : '');
-    const compassHTML = pureOils > 0 ? `<div class="compass-card">${buildAccordCompass(totals, pureOils, false)}</div>` : '';
+    const compassHTML = pureOils > 0 ? accordVizHTML(totals, chartTotal, fixNames) : '';
     const descHTML = data.description ? `<p class="card-desc">${escHTML(data.description)}</p>` : '';
     const tags = `
         ${data.public ? '<div class="specimen-tag is-public">Published</div>' : (isOwner ? '<div class="specimen-tag">Private</div>' : (canEdit ? '<div class="specimen-tag is-shared">Shared</div>' : ''))}
@@ -1082,6 +1175,7 @@ function cardHTML(id, data, type, opts = {}) {
                     <div class="recipe-list">${notesViewHTML(data, comp)}</div>
                 </div>
                 <div class="privacy-note">Amounts are private — this creator has shared notes only.</div>
+                <div class="action-row"><button class="btn-secondary act-pdf" data-id="${id}">Export PDF</button></div>
             </div>`;
     }
 
@@ -1117,8 +1211,9 @@ function cardHTML(id, data, type, opts = {}) {
                     <button class="btn-secondary act-edit" data-id="${id}" data-mode="${isAccord ? 'accord' : 'perfume'}">Edit</button>
                     ${isOwner ? `<button class="btn-secondary act-share" data-id="${id}">Share</button>` : ''}
                     <button class="btn-secondary act-notes" data-id="${id}">Notes log</button>
-                    ${isOwner ? `<button class="btn-danger act-del-form" data-id="${id}" data-type="${type}">Delete</button>` : ''}
-                ` : `<button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Mix This</button>`}
+                    <button class="btn-secondary act-pdf" data-id="${id}">Export PDF</button>
+                    ${(isOwner || adminHere) ? `<button class="btn-danger act-del-form" data-id="${id}" data-type="${type}">Delete</button>` : ''}
+                ` : `<button class="btn-primary act-make" data-id="${id}" data-name="${safeName}">Mix This</button><button class="btn-secondary act-pdf" data-id="${id}">Export PDF</button>`}
             </div>
             ${canEdit ? `<div class="notes-log" data-id="${id}" data-owner="${data.uid}" style="display:none;"></div>` : ''}
         </div>`;
@@ -1129,13 +1224,15 @@ function tileHTML(id, data, type, opts, index) {
     const editorsList = data.editors || [];
     const isOwner = me === data.uid;
     const comp = data.composition || [];
-    const { totals, pureOils } = computeAccordTotals(comp);
-    const compass = pureOils > 0 ? buildAccordCompass(totals, pureOils, true) : '<span class="tile-glyph">✦</span>';
+    const { totals, chartTotal } = computeAccordTotals(comp);
+    const compass = chartTotal > 0 ? buildAccordCompass(totals, chartTotal, true) : '<span class="tile-glyph">✦</span>';
     const showBy = type === 'home' || opts.shared;
     const sub = showBy ? `by ${isOwner ? 'you' : escHTML(profileName(data.uid))}`
         : (data.public ? 'Published' : ((isOwner && editorsList.length) ? `Shared with ${editorsList.length}` : 'Private'));
     const dot = data.public ? 'dot-public' : ((isOwner && !editorsList.length) ? 'dot-private' : 'dot-shared');
-    const conc = (data.concentration && !data.isAccord) ? `<span class="tile-conc">${escHTML(data.concentration)}</span>` : '<span></span>';
+    const g = (!data.isAccord && genderOf(data)) ? genderOf(data) : '';
+    const conc = (data.concentration && !data.isAccord) || g
+        ? `<span class="tile-tags">${(data.concentration && !data.isAccord) ? `<span class="tile-conc">${escHTML(data.concentration)}</span>` : ''}${g ? `<span class="tile-conc">${g}</span>` : ''}</span>` : '<span></span>';
     const name = escHTML(data.name || 'Untitled');
     return `<button type="button" class="tile" data-id="${id}" style="--i:${Math.min(index, 14)}" aria-label="Open ${name}">
         <div class="tile-flags">${conc}<span class="tile-dot ${dot}"></span></div>
@@ -1147,7 +1244,8 @@ function tileHTML(id, data, type, opts, index) {
 
 function renderFeedCards(containerId, docsArr, type, term, opts = {}) {
     const container = document.getElementById(containerId);
-    const filtered = docsArr.filter(d => matchesSearch(d.data.name, term));
+    const gf = genderFilter[type] || 'all';
+    const filtered = docsArr.filter(d => matchesSearch(d.data.name, term) && (gf === 'all' || genderOf(d.data) === gf));
     container.className = '';
 
     if (!docsArr.length) {
@@ -1195,7 +1293,7 @@ document.addEventListener('keydown', (e) => {
 
 function reloadAfterChange(type) {
     closeSheet();
-    if (type === 'shared') loadShared(); else loadFeed(type);
+    if (type === 'shared') loadShared(); else if (type === 'admin') loadAdmin(); else loadFeed(type);
 }
 
 async function loadFeed(type) {
@@ -1551,7 +1649,7 @@ document.getElementById('export-btn').onclick = async () => {
             formulas.push({
                 name: data.name, baseAmount: data.baseAmount || 0, creationType: data.creationType || 'Original',
                 inspiredName: data.inspiredName || '', isAccord: data.isAccord === true, composition: data.composition || [],
-                concentration: data.concentration || '', bottleCost: data.bottleCost || 0, pyramid: data.pyramid || null, description: data.description || ''
+                concentration: data.concentration || '', bottleCost: data.bottleCost || 0, pyramid: data.pyramid || null, description: data.description || '', gender: genderOf(data)
             });
         });
         if (!formulas.length) { toast('Nothing to export yet.', 'error'); return; }
@@ -1587,7 +1685,7 @@ document.getElementById('import-file-input').addEventListener('change', async (e
             await createFormula({
                 name: f.name || 'Untitled', baseAmount: parseFloat(f.baseAmount || 0), creationType: f.creationType || 'Original',
                 inspiredName: f.inspiredName || '', isAccord: f.isAccord === true, composition: f.composition || [],
-                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0), pyramid: f.pyramid || null, description: String(f.description || '').slice(0, 1500),
+                concentration: f.concentration || '', bottleCost: parseFloat(f.bottleCost || 0), pyramid: f.pyramid || null, gender: genderOf(f), description: String(f.description || '').slice(0, 1500),
                 public: false, publicVisibility: 'full'
             });
         }
@@ -1873,6 +1971,291 @@ document.getElementById('wish-import-btn').onclick = () => document.getElementBy
 });
 
 // ==========================================
+// PDF EXPORT (built in the browser; the PDF library loads only when you export)
+// ==========================================
+let jsPdfPromise = null;
+function loadJsPDF() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (!jsPdfPromise) jsPdfPromise = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        el.onload = () => (window.jspdf && window.jspdf.jsPDF) ? resolve(window.jspdf.jsPDF) : reject(new Error('The PDF library did not start'));
+        el.onerror = () => { jsPdfPromise = null; reject(new Error("Couldn't load the PDF library. Check your connection & try again")); };
+        document.head.appendChild(el);
+    });
+    return jsPdfPromise;
+}
+
+const CONC_NAMES = { Extrait: 'Extrait de Parfum', EDP: 'Eau de Parfum', EDT: 'Eau de Toilette', EDC: 'Eau de Cologne', EDF: 'Eau Fraiche' };
+const pdfSafe = (str) => String(str == null ? '' : str).normalize('NFC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '?');
+const rgbOf = (hx) => hexToRgb(normHex(hx) || '#000000');
+
+function pdfThemeAccent() {
+    let c = normHex(getComputedStyle(document.body).getPropertyValue('--accent').trim()) || '#a9762e';
+    let g = 0; while (contrastRatio(c, '#ffffff') < 3.2 && g++ < 20) c = mixHex(c, '#000000', 0.12);   // keep it readable on white paper
+    return c;
+}
+
+function buildFormulaPDF(JsPDF, data, opts) {
+    const doc = new JsPDF({ unit: 'mm', format: opts.size === 'letter' ? 'letter' : 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 18, CW = W - 2 * M;
+    const INK = [34, 29, 38], MUTED = [112, 108, 96], LINE = [222, 220, 203], ACC = rgbOf(pdfThemeAccent());
+    let y = M;
+    const need = (h) => { if (y + h > H - M - 6) { doc.addPage(); y = M; } };
+    const setC = (c) => doc.setTextColor(c[0], c[1], c[2]);
+    const heading = (txt) => { need(14); y += 4; doc.setFont('helvetica', 'bold'); doc.setFontSize(8); setC(ACC); doc.text(pdfSafe(txt).toUpperCase().split('').join(' '), M, y); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(M, y + 2, W - M, y + 2); y += 8; };
+
+    // header
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); setC(MUTED); doc.text("L ' A T E L I E R", M, y); doc.setDrawColor(...ACC); doc.setLineWidth(0.6); doc.line(M, y + 2.2, M + 22, y + 2.2); y += 11;
+    doc.setFont('times', 'bold'); doc.setFontSize(27); setC(INK);
+    const titleLines = doc.splitTextToSize(pdfSafe(data.name || 'Untitled'), CW);
+    doc.text(titleLines, M, y); y += titleLines.length * 10.5;
+    const bits = [];
+    if (opts.concLabel) bits.push(opts.concLabel);
+    if (opts.pct) bits.push(opts.pct + '%');
+    if (opts.genderLabel) bits.push(opts.genderLabel);
+    if (data.creationType === 'Inspired' && data.inspiredName) bits.push('Inspired by ' + data.inspiredName);
+    if (bits.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(10); setC(ACC); doc.text(pdfSafe(bits.join('   |   ')), M, y); y += 5.5; }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); setC(MUTED); doc.text(pdfSafe('by ' + opts.byName), M, y); y += 8;
+
+    // write-up
+    if (opts.writeup && data.description) {
+        doc.setFont('times', 'italic'); doc.setFontSize(11.5); setC(INK);
+        const lines = doc.splitTextToSize(pdfSafe(data.description), CW - 8);
+        need(lines.length * 5.2 + 4);
+        doc.setDrawColor(...ACC); doc.setLineWidth(0.7); doc.line(M, y - 3.5, M, y - 3.5 + lines.length * 5.2);
+        doc.text(lines, M + 5, y); y += lines.length * 5.2 + 5;
+    }
+
+    // accords
+    const { totals, chartTotal } = computeAccordTotals(data.composition || []);
+    if (opts.accords && chartTotal > 0) {
+        heading('Accords');
+        const rows = ACCORDS.filter(a => totals[a] > 0).map(a => ({ a, pct: totals[a] / chartTotal * 100 })).sort((p, q) => q.pct - p.pct);
+        if (opts.view === 'list') {
+            const maxW = CW * 0.78, max = rows[0].pct;
+            rows.forEach(r => {
+                need(9);
+                const w = Math.max(24, r.pct / max * maxW), col = rgbOf(ACCORD_COLORS[r.a] || '#999999');
+                doc.setFillColor(...col); doc.roundedRect(M, y, w, 6.6, 1.2, 1.2, 'F');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); setC(rgbOf(inkFor(ACCORD_COLORS[r.a] || '#999999')));
+                doc.text(pdfSafe(r.a.toLowerCase()), M + w / 2, y + 4.5, { align: 'center' });
+                y += 8.4;
+            });
+        } else {
+            const R = 34; need(R * 2 + 24);
+            const cx = W / 2, cy = y + R + 9, n = rows.length;
+            // keep the original accord order around the circle (stable shape)
+            const ordered = ACCORDS.filter(a => totals[a] > 0).map(a => ({ a, pct: totals[a] / chartTotal * 100 }));
+            const maxPct = Math.max(...ordered.map(r => r.pct)), scaleMax = Math.min(100, Math.max(10, Math.ceil(maxPct / 10) * 10));
+            doc.setDrawColor(...LINE); doc.setLineWidth(0.25);
+            [0.25, 0.5, 0.75, 1].forEach(f => doc.circle(cx, cy, R * f, 'S'));
+            const ang = (i) => -Math.PI / 2 + i * (2 * Math.PI / ordered.length);
+            ordered.forEach((r, i) => doc.line(cx, cy, cx + R * Math.cos(ang(i)), cy + R * Math.sin(ang(i))));
+            const pts = ordered.map((r, i) => [cx + (r.pct / scaleMax * R) * Math.cos(ang(i)), cy + (r.pct / scaleMax * R) * Math.sin(ang(i))]);
+            if (pts.length >= 3) {
+                const seg = pts.slice(1).map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]]);
+                doc.setFillColor(...ACC); doc.setGState(new doc.GState({ opacity: 0.22 })); doc.lines(seg, pts[0][0], pts[0][1], [1, 1], 'F', true);
+                doc.setGState(new doc.GState({ opacity: 1 })); doc.setDrawColor(...ACC); doc.setLineWidth(0.7); doc.lines(seg, pts[0][0], pts[0][1], [1, 1], 'S', true);
+            } else {
+                doc.setDrawColor(...ACC); doc.setLineWidth(0.7); if (pts.length === 2) doc.line(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
+            }
+            doc.setFillColor(...ACC); pts.forEach(p => doc.circle(p[0], p[1], 0.9, 'F'));
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); setC(INK);
+            ordered.forEach((r, i) => { const c = Math.cos(ang(i)), sn = Math.sin(ang(i)); doc.text(pdfSafe(r.a), cx + (R + 3) * c, cy + (R + 3) * sn + 1, { align: c > 0.35 ? 'left' : (c < -0.35 ? 'right' : 'center') }); });
+            y = cy + R + 8;
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); setC(MUTED);
+            doc.text(pdfSafe(ordered.slice().sort((p, q) => q.pct - p.pct).slice(0, 4).map(r => `${r.a} ${r.pct.toFixed(0)}%`).join('   |   ')), W / 2, y, { align: 'center' }); y += 4;
+        }
+        const fix = (data.composition || []).filter(isFixative).map(c => c.name);
+        if (fix.length) { y += 3; doc.setFont('helvetica', 'italic'); doc.setFontSize(8); setC(MUTED); doc.text(pdfSafe('Fixatives left out of the chart: ' + fix.join(', ')), M, y); y += 4; }
+    }
+
+    // notes
+    if (opts.notes) {
+        const p = data.pyramid;
+        const tiers = hasPyramid(p) ? PYR_TIERS.map(([k, label]) => [label, (p[k] || [])]) : (() => { const g = groupCategoriesByTier(data.composition || []); return ['Top', 'Heart', 'Base'].map(l => [l, g[l]]); })();
+        const filled = tiers.filter(([, list]) => list.length);
+        if (filled.length) {
+            heading('Notes');
+            filled.forEach(([label, list]) => {
+                doc.setFont('times', 'normal'); doc.setFontSize(11);
+                const lines = doc.splitTextToSize(pdfSafe(list.join(', ')), CW - 26);
+                need(lines.length * 5 + 3);
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8); setC(ACC); doc.text(label.toUpperCase(), M, y);
+                doc.setFont('times', 'normal'); doc.setFontSize(11); setC(INK); doc.text(lines, M + 26, y);
+                y += lines.length * 5 + 3;
+            });
+        }
+    }
+
+    // ingredients (optional), with amounts (optional)
+    if (opts.ingredients && (data.composition || []).length) {
+        heading('Ingredients');
+        const base = parseFloat(data.baseAmount || 0);
+        const rowsOut = [];
+        (data.composition || []).forEach(c => rowsOut.push({ tier: (c.type || '-').charAt(0), name: c.name, fix: isFixative(c), amt: opts.amounts ? fmtAmount(parseFloat(c.ml || 0), (c.name || '').toLowerCase().trim()) : '' }));
+        if (opts.amounts && base > 0) rowsOut.push({ tier: '', name: 'Carrier / base', fix: false, amt: fmtNum(base, 6) + ' mL', muted: true });
+        rowsOut.forEach(r => {
+            need(7);
+            if (r.tier) { doc.setFillColor(...LINE); doc.roundedRect(M, y - 3.6, 5, 5, 1, 1, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(7); setC(INK); doc.text(r.tier.toUpperCase(), M + 2.5, y - 0.1, { align: 'center' }); }
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(10); setC(r.muted ? MUTED : INK); doc.text(pdfSafe(r.name || ''), M + 8, y);
+            if (r.fix) { const w = doc.getTextWidth(pdfSafe(r.name || '')); doc.setFont('helvetica', 'italic'); doc.setFontSize(8); setC(MUTED); doc.text('fixative', M + 8 + w + 2, y); }
+            if (r.amt) { doc.setFont('courier', 'normal'); doc.setFontSize(9.5); setC(INK); doc.text(pdfSafe(r.amt), W - M, y, { align: 'right' }); }
+            doc.setDrawColor(...LINE); doc.setLineWidth(0.15); doc.line(M, y + 2.2, W - M, y + 2.2);
+            y += 6.6;
+        });
+    }
+
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+        doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); setC(MUTED);
+        doc.text("L'Atelier  |  Perfumery Planner", M, H - 10); doc.text(`Page ${i} of ${pages}`, W - M, H - 10, { align: 'right' });
+    }
+    return doc;
+}
+
+async function openPdfModal(id) {
+    const reg = docRegistry[id];
+    if (!reg) return;
+    const data = reg.data, me = auth.currentUser.uid;
+    const canEdit = me === data.uid || (data.editors || []).includes(me);
+    const restricted = !canEdit && data.public && data.publicVisibility === 'notes';
+    const comp = data.composition || [];
+    const mat = comp.reduce((sum, c) => sum + (parseFloat(c.ml) || 0), 0), base = parseFloat(data.baseAmount) || 0;
+    const pctGuess = (base > 0 && mat > 0) ? fmtNum(mat / (mat + base) * 100, 1) : '';
+    const o = { size: localStorage.getItem('pdfSize') === 'letter' ? 'letter' : 'a4', view: accordView, writeup: !!data.description, accords: true, notes: true, ingredients: false, amounts: false };
+    const chip = (grp, key, label, selected, disabled = false, title = '') => `<button type="button" class="chip-option ${selected ? 'selected' : ''}" data-grp="${grp}" data-key="${key}" ${disabled ? 'disabled' : ''} title="${escHTML(title)}">${label}</button>`;
+    const render = () => `
+        <div class="field"><label class="input-label">Page size</label><div class="chip-row">${chip('size', 'a4', 'A4', o.size === 'a4')}${chip('size', 'letter', 'US Letter', o.size === 'letter')}</div></div>
+        <div class="field"><label class="input-label">Accord chart</label><div class="chip-row">${chip('view', 'rose', 'Accord rose', o.view === 'rose')}${chip('view', 'list', 'Accord list', o.view === 'list')}</div></div>
+        <div class="field"><label class="input-label">Include</label><div class="chip-row">
+            ${chip('opt', 'writeup', 'Write-up', o.writeup, !data.description, 'No write-up on this formula')}
+            ${chip('opt', 'accords', 'Accords', o.accords)}
+            ${chip('opt', 'notes', 'Notes', o.notes)}
+            ${chip('opt', 'ingredients', 'Ingredients', o.ingredients, restricted, restricted ? "This creator shared notes only" : '')}
+            ${chip('opt', 'amounts', 'Amounts', o.amounts && o.ingredients, !o.ingredients || restricted, 'Needs Ingredients')}
+        </div>${restricted ? '<p class="field-hint">Ingredients & amounts are private on this formula.</p>' : ''}${o.amounts && o.ingredients ? `<p class="field-hint">Amounts use your current unit (${unitLabel()}).</p>` : ''}</div>`;
+    const body = openModal({
+        title: 'Export as PDF',
+        desc: `“${escHTML(data.name || 'Untitled')}” will include the name, your display name & the intended audience.`,
+        bodyHTML: `<div id="pdf-opts">${render()}</div>
+            <div class="field"><label class="input-label">Concentration % (optional)</label><input type="number" id="pdf-pct" step="any" min="0" max="100" value="${pctGuess}" placeholder="e.g. 18"><p class="field-hint">Prefilled from your oils versus carrier by volume. Change it if you measured differently.</p></div>`,
+        actions: [
+            { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
+            { label: 'Download PDF', className: 'btn-primary', onClick: async (ev) => {
+                const btn = ev.currentTarget; btn.disabled = true; btn.innerText = 'Building…';
+                try {
+                    const JsPDF = await loadJsPDF();
+                    await ensureProfiles([data.uid]);
+                    const pctRaw = parseFloat(body.querySelector('#pdf-pct').value);
+                    const doc = buildFormulaPDF(JsPDF, data, {
+                        ...o, ingredients: o.ingredients && !restricted, amounts: o.amounts && o.ingredients && !restricted,
+                        concLabel: (!data.isAccord && data.concentration) ? (CONC_NAMES[data.concentration] || data.concentration) : '',
+                        pct: (isFinite(pctRaw) && pctRaw > 0) ? fmtNum(pctRaw, 2) : '',
+                        genderLabel: (!data.isAccord && genderOf(data)) ? GENDER_LABEL[genderOf(data)] : '',
+                        byName: profileName(data.uid)
+                    });
+                    localStorage.setItem('pdfSize', o.size);
+                    doc.save((String(data.name || 'formula').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'formula') + '.pdf');
+                    closeModal(); toast('PDF downloaded.');
+                } catch (err) { btn.disabled = false; btn.innerText = 'Download PDF'; toast(err.message, 'error'); }
+            }}
+        ]
+    });
+    body.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-grp]');
+        if (!c || c.disabled) return;
+        const { grp, key } = c.dataset;
+        if (grp === 'size') o.size = key; else if (grp === 'view') o.view = key;
+        else { o[key] = !o[key]; if (key === 'ingredients' && !o.ingredients) o.amounts = false; }
+        body.querySelector('#pdf-opts').innerHTML = render();
+    });
+}
+
+// ==========================================
+// ADMIN AREA (only for accounts listed in the admins collection)
+// ==========================================
+const adminData = { formulas: [], users: [], tab: 'formulas', filter: 'all' };
+
+async function checkAdmin() {
+    try { isAdminUser = (await getDoc(doc(db, 'admins', auth.currentUser.uid))).exists(); } catch (err) { isAdminUser = false; }
+    document.getElementById('admin-nav-li').style.display = isAdminUser ? '' : 'none';
+}
+
+async function loadAdmin() {
+    const list = document.getElementById('admin-list');
+    list.innerHTML = skeletonHTML();
+    try {
+        const [fSnap, uSnap] = await Promise.all([getDocs(collection(db, 'formulas')), getDocs(collection(db, 'users'))]);
+        adminData.formulas = []; fSnap.forEach(d => adminData.formulas.push({ id: d.id, data: d.data() }));
+        adminData.users = []; uSnap.forEach(d => { adminData.users.push({ uid: d.id, ...d.data() }); userCache[d.id] = d.data(); });
+        const week = Date.now() - 7 * 86400000;
+        const perfumes = adminData.formulas.filter(f => !f.data.isAccord), accords = adminData.formulas.filter(f => f.data.isAccord);
+        const stats = [
+            ['Users', adminData.users.length], ['Perfumes', perfumes.length], ['Accords', accords.length],
+            ['Published', adminData.formulas.filter(f => f.data.public).length],
+            ['Shared', adminData.formulas.filter(f => (f.data.editors || []).length).length],
+            ['New this week', adminData.formulas.filter(f => f.data.createdAt && f.data.createdAt.toMillis && f.data.createdAt.toMillis() > week).length]
+        ];
+        document.getElementById('admin-tiles').innerHTML = stats.map(([l]) => `<div class="stat-box"><span>${l}</span><strong>0</strong></div>`).join('');
+        document.querySelectorAll('#admin-tiles strong').forEach((el, i) => countUp(el, stats[i][1], (v) => String(Math.round(v))));
+        renderAdminList();
+    } catch (err) {
+        list.innerHTML = `<div class="error-state">Couldn't load admin data: ${escHTML(err.message)}. Check that the updated Firestore rules are published.</div>`;
+    }
+}
+
+function renderAdminList() {
+    const list = document.getElementById('admin-list');
+    const term = (document.getElementById('search-admin').value || '').toLowerCase();
+    document.getElementById('admin-filters').style.display = adminData.tab === 'formulas' ? 'flex' : 'none';
+    if (adminData.tab === 'users') {
+        const counts = {}; adminData.formulas.forEach(f => { counts[f.data.uid] = (counts[f.data.uid] || 0) + 1; });
+        const rows = adminData.users.filter(u => (u.displayName || '').toLowerCase().includes(term) || u.uid.toLowerCase().includes(term));
+        list.className = '';
+        list.innerHTML = rows.length ? rows.map(u => `
+            <div class="panel admin-row">
+                <div class="admin-main">${avatarHTML(u, 'sm')}<div><b>${escHTML(u.displayName || 'Unnamed')}</b><br><span class="inv-meta">${u.uid} · ${counts[u.uid] || 0} formula${(counts[u.uid] || 0) === 1 ? '' : 's'}</span></div></div>
+                <div class="admin-actions"><button class="btn-secondary act-admin-rename" data-uid="${u.uid}">Rename</button></div>
+            </div>`).join('') : emptyStateHTML('👤', 'No users match.');
+        return;
+    }
+    const f = adminData.filter;
+    const rows = adminData.formulas.filter(x => (f === 'all' || (f === 'published' && x.data.public) || (f === 'private' && !x.data.public) || (f === 'shared' && (x.data.editors || []).length))
+        && ((x.data.name || '').toLowerCase().includes(term) || profileName(x.data.uid).toLowerCase().includes(term)))
+        .sort((a, b) => ((b.data.updatedAt && b.data.updatedAt.toMillis ? b.data.updatedAt.toMillis() : 0) - (a.data.updatedAt && a.data.updatedAt.toMillis ? a.data.updatedAt.toMillis() : 0)));
+    list.className = '';
+    list.innerHTML = rows.length ? rows.map(({ id, data }) => {
+        const state = data.public ? (data.publicVisibility === 'notes' ? 'Published (notes only)' : 'Published') : ((data.editors || []).length ? 'Shared' : 'Private');
+        docRegistry[id] = { data, type: 'admin', opts: { shared: true } };
+        return `<div class="panel admin-row">
+            <div class="admin-main"><div><b>${escHTML(data.name || 'Untitled')}</b><br><span class="inv-meta">by ${escHTML(profileName(data.uid))} · ${state} · ${data.isAccord ? 'accord' : 'perfume'} · ${timeAgo(data.updatedAt)}</span></div></div>
+            <div class="admin-actions">
+                <button class="btn-secondary act-admin-open" data-id="${id}">View</button>
+                <button class="btn-secondary act-admin-edit" data-id="${id}" data-mode="${data.isAccord ? 'accord' : 'perfume'}">Edit</button>
+                ${data.public ? `<button class="btn-secondary act-admin-unpublish" data-id="${id}">Unpublish</button>` : ''}
+                <button class="btn-danger act-del-form" data-id="${id}" data-type="admin">Delete</button>
+            </div>
+        </div>`;
+    }).join('') : emptyStateHTML('🗂️', 'No formulas match.');
+}
+
+document.getElementById('admin-tabs').addEventListener('click', (e) => {
+    const c = e.target.closest('.chip-option'); if (!c) return;
+    adminData.tab = c.dataset.tab;
+    document.querySelectorAll('#admin-tabs .chip-option').forEach(x => x.classList.toggle('selected', x === c));
+    renderAdminList();
+});
+document.getElementById('admin-filters').addEventListener('click', (e) => {
+    const c = e.target.closest('.chip-option'); if (!c) return;
+    adminData.filter = c.dataset.filter;
+    document.querySelectorAll('#admin-filters .chip-option').forEach(x => x.classList.toggle('selected', x === c));
+    renderAdminList();
+});
+document.getElementById('search-admin').addEventListener('input', renderAdminList);
+
+// ==========================================
 // SEARCH WIRING
 // ==========================================
 document.getElementById('search-home').addEventListener('input', (e) => renderFeedCards('cards', feedCaches.home, 'home', e.target.value, { animate: false }));
@@ -1888,10 +2271,64 @@ document.getElementById('search-wishlist').addEventListener('input', (e) => rend
 // ==========================================
 document.body.addEventListener('click', async (e) => {
 
+    // Accord rose <-> list (remembered per device)
+    const vizChip = e.target.closest('.viz-chip');
+    if (vizChip) {
+        accordView = vizChip.dataset.view; localStorage.setItem('accordView', accordView);
+        document.querySelectorAll('.accord-viz').forEach(v => { v.dataset.view = accordView; v.querySelectorAll('.viz-chip').forEach(c => c.classList.toggle('selected', c.dataset.view === accordView)); });
+        return;
+    }
+    // Men / Women / Unisex filter on Discovery & Notebook
+    const gChip = e.target.closest('.gender-filter .chip-option');
+    if (gChip) {
+        const pg = gChip.closest('.gender-filter').dataset.page;
+        genderFilter[pg] = gChip.dataset.gender;
+        gChip.closest('.gender-filter').querySelectorAll('.chip-option').forEach(c => c.classList.toggle('selected', c === gChip));
+        const ids = { home: 'cards', my: 'my-cards' };
+        renderFeedCards(ids[pg], feedCaches[pg], pg, (document.getElementById('search-' + pg) || {}).value || '', { animate: true });
+        return;
+    }
+
     // Tiles open the detail sheet; the sheet closes via X / backdrop
     const tile = e.target.closest('.tile');
     if (tile) { openSheet(tile.dataset.id); return; }
     if (e.target.id === 'sheet-overlay' || e.target.closest('.sheet-close')) { closeSheet(); return; }
+
+    // Admin actions
+    const aOpen = e.target.closest('.act-admin-open');
+    if (aOpen) { openSheet(aOpen.dataset.id); return; }
+    const aEdit = e.target.closest('.act-admin-edit');
+    if (aEdit) { prepareForm(aEdit.dataset.id, aEdit.dataset.mode); return; }
+    const aUnpub = e.target.closest('.act-admin-unpublish');
+    if (aUnpub) {
+        if (await confirmModal('This formula will be hidden from the Discovery feed. The owner keeps it & can publish it again.', 'Unpublish')) {
+            try { await updateDoc(doc(db, 'formulas', aUnpub.dataset.id), { public: false }); toast('Unpublished.'); loadAdmin(); }
+            catch (err) { toast("Couldn't unpublish: " + err.message, 'error'); }
+        }
+        return;
+    }
+    const aRename = e.target.closest('.act-admin-rename');
+    if (aRename) {
+        const u = adminData.users.find(x => x.uid === aRename.dataset.uid); if (!u) return;
+        openModal({
+            title: 'Rename user', desc: 'Fix a display name that is wrong or inappropriate. It changes everywhere it is shown.',
+            bodyHTML: `<div class="field"><label class="input-label">Display name</label><input type="text" id="admin-new-name" maxlength="40" value="${escHTML(u.displayName || '')}"></div>`,
+            actions: [
+                { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
+                { label: 'Save', className: 'btn-primary', onClick: async () => {
+                    const name = document.getElementById('admin-new-name').value.trim();
+                    if (!name) { toast('A name is required.', 'error'); return; }
+                    try { await setDoc(doc(db, 'users', u.uid), { displayName: name }, { merge: true }); closeModal(); toast('Renamed.'); delete userCache[u.uid]; loadAdmin(); }
+                    catch (err) { toast("Couldn't rename: " + err.message, 'error'); }
+                }}
+            ]
+        });
+        return;
+    }
+
+    // PDF export
+    const pdfBtn = e.target.closest('.act-pdf');
+    if (pdfBtn) { openPdfModal(pdfBtn.dataset.id); return; }
 
     // Share
     const shareBtn = e.target.closest('.act-share');
@@ -2162,7 +2599,92 @@ const themeIcon = document.getElementById('theme-icon');
 const SUN_PATH = '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>';
 const MOON_PATH = '<path d="M21 12.6A9 9 0 1 1 11.4 3a7 7 0 0 0 9.6 9.6z"/>';
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-const isValidTheme = (t) => !!t && PALETTES.some(p => p.id === t.palette) && ['light', 'dark', 'auto'].includes(t.mode);
+
+// ----- custom themes: three colours per mode, everything else is derived -----
+const CUSTOM_KEY = 'customThemes2';
+const MAX_CUSTOM = 6;
+function normHex(v) {
+    let t = String(v == null ? '' : v).trim().toLowerCase().replace(/^#?/, '#');
+    if (/^#[0-9a-f]{3}$/.test(t)) t = '#' + t.slice(1).split('').map(c => c + c).join('');
+    return /^#[0-9a-f]{6}$/.test(t) ? t : null;
+}
+const hexToRgb = (hx) => [1, 3, 5].map(i => parseInt(hx.slice(i, i + 2), 16));
+const rgbToHex = (rgb) => '#' + rgb.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mixHex = (a, b, t) => { const A = hexToRgb(a), B = hexToRgb(b); return rgbToHex(A.map((v, i) => v + (B[i] - v) * t)); };
+function relLum(hx) { const [r, g, b] = hexToRgb(hx).map(v => v / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function contrastRatio(a, b) { const [hi, lo] = [relLum(a), relLum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); }
+const onColor = (bgHex) => contrastRatio(bgHex, '#ffffff') >= contrastRatio(bgHex, '#14120c') ? '#ffffff' : '#14120c';
+function rgbToHsl([r, g, b]) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let hh = 0, ss = 0;
+    if (mx !== mn) { const d = mx - mn; ss = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : (mx === g ? (b - r) / d + 2 : (r - g) / d + 4); hh *= 60; }
+    return [hh, ss, l];
+}
+function hslToRgb(hh, ss, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * ss, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
+    return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function hueShift(hx, deg, dark) {
+    const [hh, ss, l] = rgbToHsl(hexToRgb(hx));
+    return rgbToHex(hslToRgb((hh + deg) % 360, Math.max(0.35, ss), Math.min(dark ? 0.78 : 0.5, Math.max(dark ? 0.6 : 0.32, l))));
+}
+
+// Turns three picks into a full palette; text & accent are nudged until they are readable
+function derivePalette(c, dark) {
+    const bg = c.bg;
+    const surface = dark ? mixHex(bg, '#ffffff', 0.06) : mixHex(bg, '#ffffff', 0.62);
+    const sunken = dark ? mixHex(bg, '#000000', 0.25) : mixHex(bg, '#ffffff', 0.32);
+    const push = dark ? '#ffffff' : '#000000';
+    let text = c.text, g = 0;
+    while ((contrastRatio(text, surface) < 7 || contrastRatio(text, bg) < 7) && g++ < 24) text = mixHex(text, push, 0.15);
+    let t = 0.45, muted = mixHex(text, bg, t); g = 0;
+    while ((contrastRatio(muted, surface) < 4.5 || contrastRatio(muted, bg) < 4.5) && t > 0.02 && g++ < 24) { t = Math.max(0, t - 0.04); muted = mixHex(text, bg, t); }
+    let accent = c.accent; g = 0;
+    while (contrastRatio(accent, surface) < 3 && g++ < 24) accent = mixHex(accent, push, 0.12);
+    const a2 = hueShift(accent, 48, dark);
+    const vars = {
+        '--bg': bg, '--surface': surface, '--surface-sunken': sunken,
+        '--primary': dark ? mixHex(accent, '#ffffff', 0.55) : text, '--text-main': text, '--text-light': muted,
+        '--border': mixHex(bg, text, dark ? 0.16 : 0.13),
+        '--accent': accent, '--accent-hover': dark ? mixHex(accent, '#ffffff', 0.25) : mixHex(accent, '#000000', 0.2),
+        '--accent-2': a2, '--on-accent': onColor(accent), '--on-accent-2': onColor(a2),
+        '--accent-soft': 'color-mix(in srgb, var(--accent) 14%, transparent)',
+        '--glow-a': 'color-mix(in srgb, var(--accent) 13%, transparent)',
+        '--glow-b': 'color-mix(in srgb, var(--accent-2) 9%, transparent)'
+    };
+    return { vars, adjusted: text !== c.text || accent !== c.accent };
+}
+function sanitizeCustomThemes(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    list.forEach(t => {
+        if (!t || typeof t.id !== 'string' || !/^c-[a-z0-9]{4,10}$/.test(t.id) || typeof t.name !== 'string') return;
+        const pick = (o) => { const r = { bg: normHex(o && o.bg), accent: normHex(o && o.accent), text: normHex(o && o.text) }; return (r.bg && r.accent && r.text) ? r : null; };
+        const light = pick(t.light), dark = pick(t.dark);
+        if (light && dark && !out.some(x => x.id === t.id)) out.push({ id: t.id, name: t.name.slice(0, 24) || 'Custom', light, dark });
+    });
+    return out.slice(0, MAX_CUSTOM);
+}
+function loadCustomThemes() { try { return sanitizeCustomThemes(JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]')); } catch (err) { return []; } }
+let customThemes = loadCustomThemes();
+const varsToCSS = (v) => Object.entries(v).map(([k, x]) => `${k}:${x}`).join(';');
+function paletteCSS(id, t) {
+    return `body[data-palette="${id}"]{${varsToCSS(derivePalette(t.light, false).vars)}}\nbody.dark-mode[data-palette="${id}"]{${varsToCSS(derivePalette(t.dark, true).vars)}}`;
+}
+function refreshCustomStyle(preview) {
+    let el = document.getElementById('custom-theme-style');
+    if (!el) { el = document.createElement('style'); el.id = 'custom-theme-style'; document.head.appendChild(el); }
+    el.textContent = customThemes.map(t => paletteCSS(t.id, t)).join('\n') + (preview ? '\n' + paletteCSS('c-preview', preview) : '');
+}
+const allPalettes = () => [...PALETTES, ...customThemes.map(t => ({ id: t.id, name: t.name, custom: true, light: [t.light.bg, t.light.accent, t.light.text], dark: [t.dark.bg, t.dark.accent, t.dark.text] }))];
+const isValidTheme = (t) => !!t && allPalettes().some(p => p.id === t.palette) && ['light', 'dark', 'auto'].includes(t.mode);
+async function syncCustomThemesToCloud() {
+    if (!auth.currentUser) return;
+    try { await setDoc(doc(db, 'users', auth.currentUser.uid), { customThemes }, { merge: true }); }
+    catch (err) { console.warn('Custom theme sync failed (are the updated Firestore rules published?)', err); }
+}
+function saveCustomThemes() { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customThemes)); syncCustomThemesToCloud(); }
 
 function loadThemePref() {
     try { const t = JSON.parse(localStorage.getItem(THEME_KEY)); if (isValidTheme(t)) return { palette: t.palette, mode: t.mode }; } catch (err) { /* fall through */ }
@@ -2172,6 +2694,8 @@ let themePref = loadThemePref();
 const themeIsDark = () => themePref.mode === 'dark' || (themePref.mode === 'auto' && darkQuery.matches);
 
 function applyThemePref() {
+    refreshCustomStyle();
+    if (!allPalettes().some(p => p.id === themePref.palette)) themePref.palette = 'amber';
     const dark = themeIsDark();
     document.body.classList.toggle('dark-mode', dark);
     document.body.dataset.palette = themePref.palette;
@@ -2197,24 +2721,91 @@ darkQuery.addEventListener('change', () => { if (themePref.mode === 'auto') appl
 applyThemePref();
 themeBtn.onclick = () => setThemePref({ mode: themeIsDark() ? 'light' : 'dark' });
 
+const swatchHTML = (p, extra = '') => { const c = themeIsDark() ? p.dark : p.light; return `<button type="button" class="swatch ${p.id === themePref.palette ? 'selected' : ''}" data-palette="${p.id}"><span class="swatch-colors"><i style="background:${c[0]}"></i><i style="background:${c[1]}"></i><i style="background:${c[2]}"></i></span><span class="swatch-name">${escHTML(p.name)}</span></button>${extra}`; };
+
 function openAppearanceModal() {
-    const swatches = () => PALETTES.map(p => { const c = themeIsDark() ? p.dark : p.light; return `<button type="button" class="swatch ${p.id === themePref.palette ? 'selected' : ''}" data-palette="${p.id}"><span class="swatch-colors"><i style="background:${c[0]}"></i><i style="background:${c[1]}"></i><i style="background:${c[2]}"></i></span><span class="swatch-name">${p.name}</span></button>`; }).join('');
+    const swatches = () => PALETTES.map(p => swatchHTML(p)).join('');
+    const customs = () => customThemes.map(t => { const p = allPalettes().find(x => x.id === t.id); return `<div class="swatch-wrap">${swatchHTML(p, `<button type="button" class="swatch-edit" data-edit="${t.id}" aria-label="Edit ${escHTML(t.name)}" title="Edit">&#9998;</button>`)}</div>`; }).join('');
     const modes = () => [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match device']].map(([m, l]) => `<button type="button" class="chip-option ${themePref.mode === m ? 'selected' : ''}" data-mode="${m}">${l}</button>`).join('');
+    const customSection = () => `${customThemes.length ? `<div class="swatch-grid">${customs()}</div>` : '<p class="field-hint">Make your own: pick a background, accent & text colour for light mode & for dark mode.</p>'}
+        <button type="button" class="btn-secondary" id="new-custom-theme" ${customThemes.length >= MAX_CUSTOM ? 'disabled' : ''} style="margin-top:10px;">+ New custom theme</button>`;
     const body = openModal({
         title: 'Appearance',
         desc: 'Pick a colour set & a mode. Your choice follows you to every device you sign in on.',
         bodyHTML: `<div class="field"><label class="input-label">Mode</label><div class="chip-row" id="mode-chips">${modes()}</div></div>
-                   <div class="field"><label class="input-label">Colour set</label><div class="swatch-grid" id="swatch-grid">${swatches()}</div></div>`,
+                   <div class="field"><label class="input-label">Colour set</label><div class="swatch-grid" id="swatch-grid">${swatches()}</div></div>
+                   <div class="field"><label class="input-label">Your custom themes</label><div id="custom-section">${customSection()}</div></div>`,
         actions: [{ label: 'Done', className: 'btn-primary', onClick: closeModal }]
     });
     body.closest('.modal-card').style.maxWidth = '560px';
-    const refresh = () => { body.querySelector('#mode-chips').innerHTML = modes(); body.querySelector('#swatch-grid').innerHTML = swatches(); };
+    const refresh = () => { body.querySelector('#mode-chips').innerHTML = modes(); body.querySelector('#swatch-grid').innerHTML = swatches(); body.querySelector('#custom-section').innerHTML = customSection(); };
     body.addEventListener('click', (e) => {
+        const ed = e.target.closest('[data-edit]');
+        if (ed) { openCustomThemeEditor(customThemes.find(t => t.id === ed.dataset.edit)); return; }
+        if (e.target.closest('#new-custom-theme')) { openCustomThemeEditor(null); return; }
         const m = e.target.closest('[data-mode]');
         if (m) { setThemePref({ mode: m.dataset.mode }); refresh(); return; }
         const sw = e.target.closest('.swatch');
         if (sw) { setThemePref({ palette: sw.dataset.palette }); refresh(); }
     });
+}
+
+function openCustomThemeEditor(existing) {
+    const cur = allPalettes().find(p => p.id === themePref.palette) || PALETTES[0];
+    const draft = existing ? JSON.parse(JSON.stringify(existing))
+        : { id: null, name: 'My theme', light: { bg: cur.light[0], accent: cur.light[1], text: cur.light[2] }, dark: { bg: cur.dark[0], accent: cur.dark[1], text: cur.dark[2] } };
+    const row = (mode, key, label) => `<div class="color-row"><span>${label}</span><input type="color" data-mode="${mode}" data-key="${key}" value="${draft[mode][key]}" aria-label="${mode} ${label}"><input type="text" class="hex-input" data-mode="${mode}" data-key="${key}" value="${draft[mode][key]}" maxlength="7" spellcheck="false" aria-label="${mode} ${label} hex"></div>`;
+    const buttons = [{ label: 'Cancel', className: 'btn-secondary', onClick: () => { closeModal(); openAppearanceModal(); } }];
+    if (existing) buttons.push({ label: 'Delete', className: 'btn-danger', onClick: () => {
+        customThemes = customThemes.filter(t => t.id !== existing.id); saveCustomThemes();
+        if (themePref.palette === existing.id) setThemePref({ palette: 'amber' }); else applyThemePref();
+        closeModal(); openAppearanceModal();
+    }});
+    buttons.push({ label: 'Save theme', className: 'btn-primary', onClick: () => {
+        const name = body.querySelector('#custom-name').value.trim().slice(0, 24) || 'My theme';
+        const id = existing ? existing.id : 'c-' + Math.random().toString(36).slice(2, 8);
+        const entry = { id, name, light: { ...draft.light }, dark: { ...draft.dark } };
+        customThemes = existing ? customThemes.map(t => t.id === id ? entry : t) : [...customThemes, entry].slice(0, MAX_CUSTOM);
+        saveCustomThemes(); setThemePref({ palette: id });
+        closeModal(); openAppearanceModal();
+    }});
+    const body = openModal({
+        title: existing ? 'Edit custom theme' : 'New custom theme',
+        desc: 'Pick three colours for light mode & three for dark mode. Everything else is derived from them, & text is nudged if it would be hard to read.',
+        bodyHTML: `<div class="field"><label class="input-label">Name</label><input type="text" id="custom-name" maxlength="24" value="${escHTML(draft.name)}"></div>
+            <div class="color-cols">
+                <div><div class="input-label">Light mode</div>${row('light', 'bg', 'Background')}${row('light', 'accent', 'Accent')}${row('light', 'text', 'Text')}</div>
+                <div><div class="input-label">Dark mode</div>${row('dark', 'bg', 'Background')}${row('dark', 'accent', 'Accent')}${row('dark', 'text', 'Text')}</div>
+            </div>
+            <div class="theme-previews"><div class="theme-preview" id="prev-light"></div><div class="theme-preview" id="prev-dark"></div></div>
+            <p class="field-hint" id="custom-note"></p>`,
+        actions: buttons
+    });
+    body.closest('.modal-card').style.maxWidth = '560px';
+    modalCleanup = () => applyThemePref();   // closing the editor any way restores the real theme
+    const renderPreviews = () => {
+        ['light', 'dark'].forEach(mode => {
+            const d = derivePalette(draft[mode], mode === 'dark');
+            const el = body.querySelector('#prev-' + mode);
+            el.setAttribute('style', varsToCSS(d.vars));
+            el.innerHTML = `<b>${mode === 'dark' ? 'Dark' : 'Light'} preview</b><span class="pv-text">Body text looks like this.</span><span class="pv-row"><i class="pv-btn">Button</i><i class="pv-chip">Chip</i></span>`;
+        });
+        const adj = ['light', 'dark'].filter(m => derivePalette(draft[m], m === 'dark').adjusted);
+        body.querySelector('#custom-note').textContent = adj.length ? `Adjusted for readability in ${adj.join(' & ')} mode: some text or accent colours were nudged.` : '';
+        refreshCustomStyle({ id: 'c-preview', light: draft.light, dark: draft.dark });
+        document.body.dataset.palette = 'c-preview';
+    };
+    body.addEventListener('input', (e) => {
+        const el = e.target.closest('[data-key]');
+        if (!el) return;
+        const hx = normHex(el.value);
+        if (!hx) { if (el.classList.contains('hex-input')) el.classList.add('bad'); return; }
+        const { mode, key } = el.dataset;
+        draft[mode][key] = hx;
+        body.querySelectorAll(`[data-mode="${mode}"][data-key="${key}"]`).forEach(x => { if (x !== el) x.value = hx; x.classList && x.classList.remove('bad'); });
+        renderPreviews();
+    });
+    renderPreviews();
 }
 document.getElementById('palette-btn').onclick = openAppearanceModal;
 
@@ -2276,6 +2867,7 @@ onAuthStateChanged(auth, async (user) => {
         document.getElementById('user-avatar').src = user.photoURL || initialsAvatarURI(user.displayName);
         document.getElementById('user-avatar').alt = user.displayName + "'s profile photo";
         await ensureOwnProfile(user);
+        await checkAdmin();
         const brandUser = document.getElementById('brand-user');
         brandUser.innerText = profileName(user.uid).toUpperCase();
         brandUser.style.display = 'inline';
@@ -2286,7 +2878,7 @@ onAuthStateChanged(auth, async (user) => {
         document.getElementById('fab-root').style.display = 'none';
         document.getElementById('user-info').style.display = 'none';
         document.getElementById('brand-user').style.display = 'none';
-        closeSheet(); setSharedBadge(0);
+        closeSheet(); setSharedBadge(0); isAdminUser = false; document.getElementById('admin-nav-li').style.display = 'none';
         document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
         document.getElementById('page-signedout').style.display = 'block';
     }
@@ -2339,7 +2931,8 @@ document.getElementById('formula-form').onsubmit = async (e) => {
             type: r.querySelector('.ing-type').value,
             name: r.querySelector('.ing-name').value.trim(),
             ml: parseFloat(getRowMl(r).toFixed(7)),
-            category: r.querySelector('.ing-cat').value
+            category: r.querySelector('.ing-cat').value,
+            fixative: r.querySelector('.fixative-toggle').classList.contains('on')
         }));
 
         content = {
@@ -2352,6 +2945,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
             composition,
             pyramid: (currentMode === 'accord' || !hasPyramid(pyramidNotes)) ? null : { top: pyramidNotes.top, heart: pyramidNotes.heart, base: pyramidNotes.base },
             concentration: currentMode === 'accord' ? '' : document.getElementById('concentration-select').value,
+            gender: currentMode === 'accord' ? '' : selectedGender,
             bottleCost: currentMode === 'accord' ? 0 : parseFloat(document.getElementById('bottle-cost-input').value || 0)
         };
         const me = auth.currentUser.uid;
@@ -2372,7 +2966,7 @@ document.getElementById('formula-form').onsubmit = async (e) => {
                     nextRev = 2;
                 }
                 const payload = { ...content, rev: nextRev, lastEditedBy: me, updatedAt: serverTimestamp() };
-                if (cur.uid === me) { payload.public = wantsPublic; payload.publicVisibility = visibility; }
+                if (cur.uid === me || isAdminUser) { payload.public = wantsPublic; payload.publicVisibility = visibility; }
                 tx.update(ref, payload);
                 tx.set(doc(collection(db, 'formulas', editFormulaId, 'revisions')), revisionDoc(nextRev, content, diffSummary(snapshotOf(cur), content)));
             });

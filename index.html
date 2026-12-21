@@ -6,8 +6,8 @@
     <title>L'Atelier — Perfumery Planner</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
     <meta name="theme-color" content="#ffffff">
-    <meta name="app-version" content="2026-12-19-live">
-    <link rel="stylesheet" href="style.css?v=2026-12-19-live">
+    <meta name="app-version" content="2026-12-20-studio">
+    <link rel="stylesheet" href="style.css?v=2026-12-20-studio">
     <script>
     (function () {
         function banner(msg) {
@@ -93,6 +93,9 @@
                 <li><button class="drawer-item" data-page="inventory">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/><line x1="12" y1="12" x2="12" y2="20"/></svg>
                     Stockroom</button></li>
+                <li id="admin-nav-li" style="display:none;"><button class="drawer-item" data-page="admin">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+                    Admin</button></li>
                 <li><button class="drawer-item" data-page="wishlist">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 4.5l1.9 4 4.4.5-3.2 3 .9 4.3-4-2.2-4 2.2.9-4.3-3.2-3 4.4-.5z"/></svg>
                     Wishlist</button></li>
@@ -150,6 +153,12 @@
                         <h2>Discovery Feed</h2>
                         <p>Public formulas shared by other perfumers.</p>
                     </div>
+                                        <div class="chip-row gender-filter" data-page="home">
+                        <button type="button" class="chip-option selected" data-gender="all">All</button>
+                        <button type="button" class="chip-option" data-gender="men">Men</button>
+                        <button type="button" class="chip-option" data-gender="women">Women</button>
+                        <button type="button" class="chip-option" data-gender="unisex">Unisex</button>
+                    </div>
                     <div class="toolbar"><input type="text" id="search-home" placeholder="Search public formulas…"></div>
                     <div id="cards"></div>
                 </div>
@@ -166,6 +175,12 @@
                         <button id="import-btn" class="btn-secondary">Import Formulas</button>
                         <input type="file" id="import-file-input" accept="application/json" class="visually-hidden">
                     </div>
+                                        <div class="chip-row gender-filter" data-page="my">
+                        <button type="button" class="chip-option selected" data-gender="all">All</button>
+                        <button type="button" class="chip-option" data-gender="men">Men</button>
+                        <button type="button" class="chip-option" data-gender="women">Women</button>
+                        <button type="button" class="chip-option" data-gender="unisex">Unisex</button>
+                    </div>
                     <div class="toolbar"><input type="text" id="search-my" placeholder="Search your formulas…"></div>
                     <div id="my-cards"></div>
                 </div>
@@ -179,6 +194,28 @@
                     </div>
                     <div class="toolbar"><input type="text" id="search-accords" placeholder="Search accords…"></div>
                     <div id="accord-list"></div>
+                </div>
+
+                <!-- Admin -->
+                <div id="page-admin" class="page">
+                    <div class="feed-header">
+                        <div class="eyebrow">Administration</div>
+                        <h2>Admin</h2>
+                        <p>Moderate formulas, fix data & see how the site is used.</p>
+                    </div>
+                    <div class="stat-tiles" id="admin-tiles"></div>
+                    <div class="chip-row" id="admin-tabs" style="margin-bottom:10px;">
+                        <button type="button" class="chip-option selected" data-tab="formulas">Formulas</button>
+                        <button type="button" class="chip-option" data-tab="users">Users</button>
+                    </div>
+                    <div class="chip-row" id="admin-filters" style="margin-bottom:10px;">
+                        <button type="button" class="chip-option selected" data-filter="all">All</button>
+                        <button type="button" class="chip-option" data-filter="published">Published</button>
+                        <button type="button" class="chip-option" data-filter="private">Private</button>
+                        <button type="button" class="chip-option" data-filter="shared">Shared</button>
+                    </div>
+                    <div class="toolbar"><input type="text" id="search-admin" placeholder="Search by name or owner…"></div>
+                    <div id="admin-list"></div>
                 </div>
 
                 <!-- Shared -->
@@ -309,6 +346,16 @@
                             <input type="text" id="inspired-name" placeholder="e.g. Creed Aventus">
                         </div>
 
+                        <div class="field" id="gender-field" style="margin-top:14px;">
+                            <label class="input-label">Intended for (optional)</label>
+                            <div class="chip-row" id="gender-chips">
+                                <button type="button" class="chip-option selected" data-gender="">Not set</button>
+                                <button type="button" class="chip-option" data-gender="men">Men</button>
+                                <button type="button" class="chip-option" data-gender="women">Women</button>
+                                <button type="button" class="chip-option" data-gender="unisex">Unisex</button>
+                            </div>
+                        </div>
+
                         <div class="grid-2" id="concentration-bottle-row" style="margin-top:14px;">
                             <div id="concentration-field">
                                 <label class="input-label">Concentration (optional)</label>
@@ -383,7 +430,7 @@
                             </div>
 
                             <div style="width:100%;">
-                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accord Compass</div>
+                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accords</div>
                                 <div id="accord-radar-container" class="compass-wrap"></div>
                             </div>
                         </div>
@@ -415,6 +462,6 @@
     <div id="modal-root"></div>
     <div id="toast-root"></div>
 
-    <script type="module" src="script.js?v=2026-12-19-live"></script>
+    <script type="module" src="script.js?v=2026-12-20-studio"></script>
 </body>
 </html>
