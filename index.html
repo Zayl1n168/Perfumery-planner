@@ -6,8 +6,8 @@
     <title>L'Atelier — Perfumery Planner</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
     <meta name="theme-color" content="#ffffff">
-    <meta name="app-version" content="2026-12-20-studio">
-    <link rel="stylesheet" href="style.css?v=2026-12-20-studio">
+    <meta name="app-version" content="2026-12-30-comfort">
+    <link rel="stylesheet" href="style.css?v=2026-12-30-comfort">
     <script>
     (function () {
         function banner(msg) {
@@ -112,12 +112,19 @@
             <div class="page-wrap">
 
                 <!-- Signed-out welcome -->
-                <div id="page-signedout" class="page narrow">
-                    <div class="dash-hero">
-                        <div class="eyebrow">Perfumery Planner</div>
-                        <h2>Welcome to L'Atelier</h2>
-                        <p>Sign in with Google to open your notebook, batches, stockroom & shared formulas.</p>
-                        <button type="button" id="landing-signin-btn" class="btn-primary" style="margin-top:18px;">Sign in with Google</button>
+                <div id="page-signedout" class="page">
+                    <div class="welcome">
+                        <div class="welcome-copy">
+                            <h1>Welcome to L'Atelier</h1>
+                            <p>Your perfumery bench in one place. Write formulas, follow each batch as it matures & always know what's on the shelf.</p>
+                            <button type="button" id="landing-signin-btn" class="btn-primary">Sign in with Google</button>
+                        </div>
+                        <svg class="welcome-rose" viewBox="0 0 320 320" aria-hidden="true">
+                            <g class="wr-rings"><circle cx="160" cy="160" r="44"/><circle cx="160" cy="160" r="84"/><circle cx="160" cy="160" r="124"/></g>
+                            <g class="wr-spokes"><path d="M160 36V284M52.6 98l214.8 124M52.6 222L267.4 98"/></g>
+                            <path class="wr-fill" pathLength="1" d="M160 58L224 123L240 206L160 226L89 201L104 128Z"/>
+                            <g class="wr-text"><text x="160" y="24" text-anchor="middle">Citrus</text><text x="274" y="92">Floral</text><text x="274" y="236">Woody</text><text x="160" y="306" text-anchor="middle">Amber</text><text x="46" y="236" text-anchor="end">Musk</text><text x="46" y="92" text-anchor="end">Spicy</text></g>
+                        </svg>
                     </div>
                 </div>
 
@@ -126,12 +133,12 @@
                     <div class="dash-hero">
                         <div class="eyebrow" id="dash-hero-date">Overview</div>
                         <h2 id="dash-hero-title">Dashboard</h2>
-                        <p>Here's what needs your attention today.</p>
+                        <p id="dash-hero-sub">Here's your bench today.</p>
                     </div>
                     <div class="stat-tiles" id="dash-tiles"></div>
 
                     <div class="dash-section">
-                        <h3 class="section-title">Batches Nearing Ready</h3>
+                        <h3 class="section-title">Macerating Now</h3>
                         <div id="dash-batches"></div>
                     </div>
 
@@ -263,7 +270,9 @@
                         <div class="stat-box"><span>Collection Value</span><strong id="inv-stat-val" style="color:var(--accent);">$0.00</strong></div>
                     </div>
 
-                    <form id="inventory-form" class="panel">
+                    <details class="panel add-panel" id="inventory-add">
+                    <summary>Add a material</summary>
+                    <form id="inventory-form">
                         <div class="grid-2">
                             <div class="field"><input type="text" id="inv-name" placeholder="Material name" required></div>
                             <div class="field"><input type="number" id="inv-size" placeholder="Bottle size (mL)" step="any" required></div>
@@ -276,6 +285,7 @@
                         </div>
                         <button type="submit" class="btn-primary">Add to Stock</button>
                     </form>
+                    </details>
                     <div class="notebook-toolbar-actions">
                         <button type="button" id="stock-export-json" class="btn-secondary">Export JSON</button>
                         <button type="button" id="stock-export-csv" class="btn-secondary">Export CSV</button>
@@ -298,7 +308,9 @@
                         <div class="stat-box"><span>Planned Items</span><strong id="wish-stat-count">0</strong></div>
                     </div>
 
-                    <form id="wishlist-form" class="panel">
+                    <details class="panel add-panel" id="wishlist-add">
+                    <summary>Add to your wishlist</summary>
+                    <form id="wishlist-form">
                         <div class="grid-2">
                             <div class="field"><input type="text" id="wish-name" placeholder="Material name" required></div>
                             <div class="field"><input type="number" id="wish-size" placeholder="Bottle size (mL)" step="any" required></div>
@@ -307,6 +319,7 @@
                         </div>
                         <button type="submit" class="btn-primary">Add to Wishlist</button>
                     </form>
+                    </details>
                     <div class="notebook-toolbar-actions">
                         <button type="button" id="wish-export-json" class="btn-secondary">Export JSON</button>
                         <button type="button" id="wish-export-csv" class="btn-secondary">Export CSV</button>
@@ -417,7 +430,7 @@
                             </div>
 
                             <div style="width:100%;">
-                                <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); margin-bottom:6px; text-transform:uppercase;">
+                                <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.84rem; font-weight:500;  color:var(--text-light); margin-bottom:6px; ">
                                     <span>Pyramid Breakdown</span>
                                     <span id="pyramid-percentages">T 0% · H 0% · B 0%</span>
                                 </div>
@@ -430,7 +443,7 @@
                             </div>
 
                             <div style="width:100%;">
-                                <div style="font-family:var(--font-mono); font-size:0.68rem; font-weight:600; letter-spacing:0.06em; color:var(--text-light); text-align:center; text-transform:uppercase; margin-bottom:10px;">Accords</div>
+                                <div style="font-family:var(--font-mono); font-size:0.84rem; font-weight:500;  color:var(--text-light); text-align:center;  margin-bottom:10px;">Accords</div>
                                 <div id="accord-radar-container" class="compass-wrap"></div>
                             </div>
                         </div>
@@ -449,6 +462,15 @@
         </main>
     </div>
 
+    <!-- Phone & tablet tab bar (the + button sits in its centre) -->
+    <nav id="tabbar" aria-label="Main sections">
+        <button type="button" class="tab-item" data-goto="dashboard" data-page="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span>Home</span></button>
+        <button type="button" class="tab-item" data-goto="my" data-page="my"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2"/><line x1="9" y1="8" x2="14" y2="8"/></svg><span>Notebook</span></button>
+        <span class="tab-gap" aria-hidden="true"></span>
+        <button type="button" class="tab-item" data-goto="batches" data-page="batches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3h4"/><path d="M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 6.9 21h10.2a1.6 1.6 0 0 0 1.4-2.5L13 9V3"/><line x1="8.5" y1="15" x2="15.5" y2="15"/></svg><span>Batches</span></button>
+        <button type="button" class="tab-item" data-goto="inventory" data-page="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/><line x1="12" y1="12" x2="12" y2="20"/></svg><span>Stock</span></button>
+    </nav>
+
     <!-- FAB -->
     <div id="fab-root" style="display:none;">
         <div class="fab-menu" id="fab-menu">
@@ -462,6 +484,6 @@
     <div id="modal-root"></div>
     <div id="toast-root"></div>
 
-    <script type="module" src="script.js?v=2026-12-20-studio"></script>
+    <script type="module" src="script.js?v=2026-12-30-comfort"></script>
 </body>
 </html>
