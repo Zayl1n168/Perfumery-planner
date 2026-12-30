@@ -6,7 +6,7 @@ import { initializeFirestore, collection, addDoc, query, where, getDocs, serverT
 // ==========================================
 // STARTUP SELF-CHECK (catches mismatched or cached index.html / script.js)
 // ==========================================
-const APP_VERSION = '2026-12-20-studio';
+const APP_VERSION = '2026-12-30-comfort';
 const REQUIRED_IDS = ['accord-radar-container', 'add-row-btn', 'admin-filters', 'admin-list', 'admin-nav-li', 'admin-tabs', 'admin-tiles', 'bar-b', 'bar-h', 'bar-t', 'batch-list', 'bottle-cost-input', 'brand-user', 'collab-banner', 'concentration-bottle-row', 'concentration-select', 'create-eyebrow', 'create-title', 'creation-type', 'dash-batches', 'dash-hero-date', 'dash-hero-title', 'dash-lowstock', 'dash-recent', 'dash-tiles', 'desc-count', 'description-input', 'drawer', 'drawer-overlay', 'export-btn', 'fab-btn', 'fab-menu', 'fab-new-accord', 'fab-new-perfume', 'fab-root', 'formula-form', 'gender-chips', 'gender-field', 'hamburger-btn', 'history-btn', 'import-btn', 'import-file-input', 'ingredient-rows-container', 'inspired-box', 'inspired-name', 'inv-density', 'inv-lowstock', 'inv-name', 'inv-price', 'inv-qty', 'inv-size', 'inv-stat-count', 'inv-stat-val', 'inv-stat-vol', 'inv-stat-vol-label', 'inventory-form', 'inventory-list', 'landing-signin-btn', 'log-past-batch-btn', 'manual-base-input', 'modal-root', 'name', 'new-accord-btn', 'new-perfume-btn', 'page-signedout', 'palette-btn', 'profile-btn', 'public-checkbox', 'publish-toggle-row', 'pyramid-percentages', 'pyramid-section', 'search-accords', 'search-admin', 'search-batches', 'search-home', 'search-inventory', 'search-my', 'search-shared', 'search-wishlist', 'shared-badge', 'shared-filters', 'shared-grid', 'sheet-root', 'sign-in-btn', 'sign-out-btn', 'stat-allin', 'stat-cost', 'stat-materials', 'stat-materials-label', 'stat-ml', 'stock-export-csv', 'stock-export-json', 'stock-import-btn', 'stock-import-input', 'theme-icon', 'theme-toggle-btn', 'toast-root', 'unit-mg', 'unit-ml', 'user-avatar', 'user-info', 'visibility-chip-row', 'visibility-choice', 'wish-density', 'wish-export-csv', 'wish-export-json', 'wish-import-btn', 'wish-import-input', 'wish-name', 'wish-price', 'wish-size', 'wish-stat-count', 'wishlist-form', 'wishlist-list'];
 function startupBanner(msg) {
     let el = document.getElementById('latelier-banner');
@@ -629,6 +629,8 @@ function setActivePage(pageId) {
         return;
     }
     currentPageId = pageId;
+    document.body.dataset.page = pageId;
+    window.scrollTo(0, 0);
     closeSheet();
     document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
     const pageEl = document.getElementById('page-' + pageId);
@@ -636,7 +638,7 @@ function setActivePage(pageId) {
     pageEl.classList.remove('page-enter'); void pageEl.offsetWidth; pageEl.classList.add('page-enter');
     document.getElementById('drawer').classList.remove('open');
     document.getElementById('drawer-overlay').classList.remove('show');
-    document.querySelectorAll('.drawer-item').forEach(i => i.classList.toggle('active', i.dataset.page === pageId));
+    document.querySelectorAll('.drawer-item, .tab-item').forEach(i => i.classList.toggle('active', i.dataset.page === pageId));
     closeFabMenu();
 
     if (pageId === 'dashboard') loadDashboard();
@@ -690,8 +692,16 @@ function skeletonHTML(n = 2) {
     return out;
 }
 
+const LINE_ICONS = {
+    '🧪': '<path d="M10 3h4M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 6.9 21h10.2a1.6 1.6 0 0 0 1.4-2.5L13 9V3M8.5 15h7"/>',
+    '📦': '<path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>',
+    '📓': '<path d="M6 4h12v16H6zM9.5 8.5h5M9.5 12h5"/>',
+    '🌿': '<path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l8-8"/>',
+    '🔍': '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'
+};
 function emptyStateHTML(icon, message) {
-    return `<div class="empty-state"><div class="eyebrow-icon">${icon}</div><p>${message}</p></div>`;
+    const art = LINE_ICONS[icon] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${LINE_ICONS[icon]}</svg>` : icon;
+    return `<div class="empty-state"><div class="eyebrow-icon">${art}</div><p>${message}</p></div>`;
 }
 
 // ==========================================
@@ -1196,12 +1206,12 @@ function cardHTML(id, data, type, opts = {}) {
                 </div>
             </div>
             ${descHTML}
-            <div class="view-toggle chip-row">
-                <button type="button" class="chip-option view-chip ${defaultView === 'notes' ? 'selected' : ''}" data-view="notes">Notes</button>
-                <button type="button" class="chip-option view-chip ${defaultView === 'ingredients' ? 'selected' : ''}" data-view="ingredients">Ingredients</button>
-            </div>
             <div class="card-body-row">
                 ${compassHTML}
+                <div class="view-toggle chip-row">
+                    <button type="button" class="chip-option view-chip ${defaultView === 'notes' ? 'selected' : ''}" data-view="notes">Notes</button>
+                    <button type="button" class="chip-option view-chip ${defaultView === 'ingredients' ? 'selected' : ''}" data-view="ingredients">Ingredients</button>
+                </div>
                 <div class="recipe-list view-panel view-notes ${defaultView === 'notes' ? 'active' : ''}">${notesViewHTML(data, comp)}</div>
                 <div class="recipe-list view-panel view-ingredients ${defaultView === 'ingredients' ? 'active' : ''}">${ingredientRowsHTML(comp, baseMl)}</div>
             </div>
@@ -1293,7 +1303,7 @@ document.addEventListener('keydown', (e) => {
 
 function reloadAfterChange(type) {
     closeSheet();
-    if (type === 'shared') loadShared(); else if (type === 'admin') loadAdmin(); else loadFeed(type);
+    if (currentPageId === 'dashboard') loadDashboard(); else if (type === 'shared') loadShared(); else if (type === 'admin') loadAdmin(); else loadFeed(type);
 }
 
 async function loadFeed(type) {
@@ -1397,7 +1407,7 @@ function renderBatchCards(term) {
     list.innerHTML = '';
     filtered.forEach(({ id, data }) => {
         const created = data.createdAt ? data.createdAt.toDate() : new Date();
-        const diffDays = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
+        const diffDays = Math.max(0, Math.floor((new Date() - created) / (1000 * 60 * 60 * 24)));
         const comp = data.composition || [];
         const baseMl = data.baseAmount || 0;
         const status = data.status || 'macerating';
@@ -1469,6 +1479,7 @@ function renderInventoryRows(term) {
     document.getElementById('inv-stat-val').innerText = money(totalValuation);
 
     if (!inventoryItemsCache.length) {
+        document.getElementById('inventory-add').open = true;
         list.innerHTML = emptyStateHTML('📦', 'Your stockroom is empty. Add your first material above.');
         return;
     }
@@ -1533,7 +1544,7 @@ async function loadDashboard() {
     document.getElementById('dash-hero-date').innerText = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     batchesEl.innerHTML = skeletonHTML(1);
     lowStockEl.innerHTML = skeletonHTML(1);
-    recentEl.innerHTML = skeletonHTML(1);
+    recentEl.className = ''; recentEl.innerHTML = skeletonHTML(1);
 
     try {
         const [batchSnap, invSnap, formSnap] = await Promise.all([
@@ -1548,27 +1559,29 @@ async function loadDashboard() {
         batchSnap.forEach(d => { if ((d.data().status || 'macerating') !== 'bottled') activeBatches++; });
         invSnap.forEach(d => { const x = d.data(); stockValue += (x.qty || 0) * ((x.price || 0) / (x.size || 1)); });
         document.getElementById('dash-tiles').innerHTML = [
-            ['Perfumes', perfumeCount], ['Accords', accordCount], ['Active Batches', activeBatches], ['Stock Value', money(stockValue)]
-        ].map(([label, val]) => `<div class="stat-box"><span>${label}</span><strong>0</strong></div>`).join('');
+            ['Perfumes', 'my'], ['Accords', 'accords'], ['Active Batches', 'batches'], ['Stock Value', 'inventory']
+        ].map(([label, page]) => `<button type="button" class="stat-box" data-goto="${page}"><span>${label}</span><strong>0</strong></button>`).join('');
         const targets = [perfumeCount, accordCount, activeBatches, stockValue];
         document.querySelectorAll('#dash-tiles strong').forEach((el, i) => countUp(el, targets[i], i === 3 ? money : (v) => String(Math.round(v))));
 
-        // Batches nearing ready: macerating, has a target, within 3 days or overdue
+        // The three batches closest to ready; batches without a target come last
         const nearing = [];
         batchSnap.forEach(d => {
             const data = d.data();
-            if ((data.status || 'macerating') === 'bottled' || !data.targetDays) return;
+            if ((data.status || 'macerating') === 'bottled') return;
             const created = data.createdAt ? data.createdAt.toDate() : new Date();
-            const diffDays = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
-            const daysLeft = data.targetDays - diffDays;
-            if (daysLeft <= 3) nearing.push({ id: d.id, name: data.batchName, diffDays, targetDays: data.targetDays, daysLeft });
+            const diffDays = Math.max(0, Math.floor((new Date() - created) / (1000 * 60 * 60 * 24)));
+            const target = data.targetDays || null;
+            nearing.push({ name: data.batchName, diffDays, target, daysLeft: target ? target - diffDays : Infinity });
         });
-        nearing.sort((a, b) => a.daysLeft - b.daysLeft);
-        batchesEl.innerHTML = nearing.length ? nearing.map(b => `
-            <div class="panel dash-row">
-                <div><b>${b.name || 'Unnamed Batch'}</b></div>
-                <span class="dash-meta">${b.daysLeft <= 0 ? 'Ready now' : `Ready in ${b.daysLeft}d`} · Day ${b.diffDays} of ${b.targetDays}</span>
-            </div>`).join('') : emptyStateHTML('🧪', 'No batches nearing their cure target.');
+        nearing.sort((a, b) => a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft);
+        const readyCount = nearing.filter(b => b.daysLeft <= 0).length;
+        batchesEl.innerHTML = nearing.length ? nearing.slice(0, 3).map(b => `
+            <button type="button" class="panel dash-row dash-batch" data-goto="batches">
+                <b>${escHTML(b.name || 'Unnamed Batch')}</b>
+                <span class="dash-meta${b.daysLeft <= 0 ? ' is-ready' : ''}">${b.target ? (b.daysLeft <= 0 ? 'Ready now' : `${b.daysLeft} day${b.daysLeft === 1 ? '' : 's'} left`) : `Day ${b.diffDays}`}</span>
+                ${b.target ? `<span class="progress-track"><span class="progress-fill" style="width:${Math.min(100, Math.round(b.diffDays / b.target * 100))}%"></span></span>` : ''}
+            </button>`).join('') : emptyStateHTML('🧪', 'Nothing macerating. Open a formula & choose Make Batch.');
 
         // Low stock
         const low = [];
@@ -1577,10 +1590,18 @@ async function loadDashboard() {
             if (data.lowStock && (data.qty || 0) <= data.lowStock) low.push({ id: d.id, name: data.name, qty: data.qty, density: data.density });
         });
         lowStockEl.innerHTML = low.length ? low.map(i => `
-            <div class="panel dash-row">
-                <div><b>${i.name}</b></div>
+            <button type="button" class="panel dash-row" data-goto="inventory">
+                <b>${escHTML(i.name)}</b>
                 <span class="badge badge-low">${fmtWith(i.qty || 0, i.density || 1)} left</span>
-            </div>`).join('') : emptyStateHTML('📦', 'Nothing running low.');
+            </button>`).join('') : emptyStateHTML('📦', 'Nothing running low.');
+
+        const heroSub = document.getElementById('dash-hero-sub');
+        if (heroSub) {
+            const bits = [];
+            if (readyCount) bits.push(`${readyCount} batch${readyCount === 1 ? ' is' : 'es are'} ready`);
+            if (low.length) bits.push(`${low.length} material${low.length === 1 ? ' is' : 's are'} running low`);
+            heroSub.innerText = bits.length ? bits.join(' & ') + '.' : 'Everything on your bench is in order.';
+        }
 
         // Recent formulas (client-sorted, no index required)
         const forms = [];
@@ -1590,12 +1611,13 @@ async function loadDashboard() {
             forms.push({ id: d.id, data, sortKey: ts ? ts.toMillis() : 0 });
         });
         forms.sort((a, b) => b.sortKey - a.sortKey);
-        const recent = forms.slice(0, 5);
-        recentEl.innerHTML = recent.length ? recent.map(f => `
-            <div class="panel dash-row">
-                <div><b>${f.data.name || 'Untitled'}</b></div>
-                <span class="badge badge-neutral">${f.data.isAccord ? 'Accord' : 'Perfume'}</span>
-            </div>`).join('') : emptyStateHTML('📓', 'No formulas yet — start your first one.');
+        const recent = forms.slice(0, 4);
+        await Promise.all([syncAllData(), ensureProfiles(recent.flatMap(f => f.data.editors || []))]);   // prices & faces for the detail sheet
+        recentEl.className = recent.length ? 'tile-grid' : '';
+        recentEl.innerHTML = recent.length ? recent.map((f, i) => {
+            docRegistry[f.id] = { data: f.data, type: 'my', opts: {} };
+            return tileHTML(f.id, f.data, 'my', {}, i);
+        }).join('') : emptyStateHTML('📓', 'No formulas yet. Start your first one with New Perfume.');
 
     } catch (err) {
         batchesEl.innerHTML = `<div class="error-state">Couldn't load dashboard: ${err.message}</div>`;
@@ -1704,6 +1726,7 @@ function renderWishlistRows(term) {
     document.getElementById('wish-stat-count').innerText = wishlistItemsCache.length;
 
     if (!wishlistItemsCache.length) {
+        document.getElementById('wishlist-add').open = true;
         list.innerHTML = emptyStateHTML('⭐', 'Nothing on your wishlist yet — add materials you\'re planning to buy.');
         return;
     }
@@ -2270,6 +2293,10 @@ document.getElementById('search-wishlist').addEventListener('input', (e) => rend
 // BULLETPROOF EVENT DELEGATION
 // ==========================================
 document.body.addEventListener('click', async (e) => {
+
+    // Anything marked data-goto opens that page (tab bar, dashboard shortcuts)
+    const goto = e.target.closest('[data-goto]');
+    if (goto) { setActivePage(goto.dataset.goto); return; }
 
     // Accord rose <-> list (remembered per device)
     const vizChip = e.target.closest('.viz-chip');
@@ -2861,6 +2888,7 @@ refreshUnitUI();
 onAuthStateChanged(auth, async (user) => {
     if (user) {
         document.getElementById('sign-in-btn').style.display = 'none';
+        document.body.classList.remove('signed-out'); document.body.classList.add('signed-in');
         document.getElementById('fab-root').style.display = 'flex';
         document.getElementById('user-info').style.display = 'flex';
         document.getElementById('user-avatar').onerror = function () { this.onerror = null; this.src = initialsAvatarURI(user.displayName); };
@@ -2875,6 +2903,7 @@ onAuthStateChanged(auth, async (user) => {
         setActivePage('dashboard');
     } else {
         document.getElementById('sign-in-btn').style.display = 'block';
+        document.body.classList.remove('signed-in'); document.body.classList.add('signed-out');
         document.getElementById('fab-root').style.display = 'none';
         document.getElementById('user-info').style.display = 'none';
         document.getElementById('brand-user').style.display = 'none';
@@ -2909,7 +2938,12 @@ document.querySelectorAll('.drawer-item').forEach(item => {
 });
 document.getElementById('new-perfume-btn').onclick = () => prepareForm(null, 'perfume');
 document.getElementById('new-accord-btn').onclick = () => prepareForm(null, 'accord');
-document.getElementById('add-row-btn').onclick = () => createRow();
+document.getElementById('add-row-btn').onclick = () => {
+    createRow();
+    const row = document.getElementById('ingredient-rows-container').lastElementChild;
+    row.scrollIntoView({ block: 'center' });
+    row.querySelector('.ing-name').focus({ preventScroll: true });
+};
 document.getElementById('creation-type').onchange = toggleInspiredField;
 
 // ==========================================
