@@ -7,6 +7,11 @@
 #include <dirent.h>
 #include <strings.h>
 #include <vector>
+#ifdef __3DS__
+#include <3ds.h>
+#else
+#include <chrono>
+#endif
 
 const char* const TIERS[3] = {"Top", "Heart", "Base"};
 const char* const FAMILIES[] = {"Aldehydic", "Amber", "Animalic", "Aquatic", "Aromatic", "Balsamic", "Boozy", "Chocolate", "Citrus", "Coconut", "Coffee", "Earthy", "Floral", "Fresh", "Fruity", "Gourmand", "Green", "Herbal", "Honey", "Leather", "Marine", "Metallic", "Mossy", "Musky", "Nutty", "Oriental", "Ozonic", "Powdery", "Resinous", "Rummy", "Salty", "Smoky", "Soapy", "Spicy", "Sweet", "Tobacco", "Tropical", "Vanilla", "Warm Spicy", "White Floral", "Woody"};
@@ -50,12 +55,44 @@ json_t* Book::items(json_t* formula) {
     return c;
 }
 
-json_t* Book::add() {
+void Book::setFlag(json_t* o, const char* key, bool v) { json_object_set_new(o, key, json_boolean(v)); }
+
+// 20 random letters & digits, the same shape as Firestore's own IDs.
+std::string Book::newId() {
+    static const char chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    static uint64_t state = 0;
+    std::string id;
+    for (int i = 0; i < 20; i++) {
+#ifdef __3DS__
+        uint64_t t = svcGetSystemTick() ^ (osGetTime() << 20);
+#else
+        uint64_t t = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+#endif
+        state += t + 0x9E3779B97F4A7C15ull;         // splitmix64, stirred with the clock
+        uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        id += chars[(z ^ (z >> 31)) % 62];
+    }
+    return id;
+}
+
+void Book::touch(json_t* f) {
+    json_object_set_new(f, "_pending", json_true());
+    json_object_set_new(f, "_edit", json_integer(json_integer_value(json_object_get(f, "_edit")) + 1));
+}
+
+json_t* Book::add(bool accord) {
     json_t* f = json_pack("{s:s, s:f, s:s, s:s, s:b, s:[], s:s, s:f, s:n, s:s, s:s}",
         "name", "New formula", "baseAmount", 0.0, "creationType", "Original", "inspiredName", "",
-        "isAccord", 0, "composition", "concentration", "", "bottleCost", 0.0, "pyramid",
+        "isAccord", accord, "composition", "concentration", "", "bottleCost", 0.0, "pyramid",
         "description", "", "gender", "");
-    json_array_append_new(formulas, f);
+    setText(f, "_id", newId());
+    setFlag(f, "_new", true);
+    setFlag(f, "public", false);
+    setText(f, "publicVisibility", "full");
+    touch(f);
+    json_array_insert_new(formulas, 0, f);
     return f;
 }
 
@@ -79,7 +116,7 @@ Totals Book::totals(json_t* formula) {
 }
 
 // Accepts { formulas: [...] } or a bare [...], like the website does.
-json_t* Book::read(const std::string& path) const {
+json_t* Book::read(const std::string& path, json_t** rootOut) const {
     json_t* root = json_load_file(path.c_str(), 0, nullptr);
     json_t* list = json_is_array(root) ? root : json_object_get(root, "formulas");
     json_t* out = nullptr;
@@ -96,7 +133,7 @@ json_t* Book::read(const std::string& path) const {
             json_array_append(out, f);
         }
     }
-    json_decref(root);
+    if (rootOut && out) *rootOut = root; else json_decref(root);
     return out;
 }
 
@@ -104,10 +141,20 @@ bool Book::load() {
     // formulas.bak is the previous save; it is used if power was lost mid-save.
     bool damaged = false;
     for (const char* n : {"formulas.json", "formulas.tmp", "formulas.bak"}) {
-        json_t* list = read(file(n));
+        json_t* root = nullptr;
+        json_t* list = read(file(n), &root);
         if (list) {
             json_decref(formulas);
             formulas = list;
+            size_t i; json_t* f;
+            json_array_foreach(formulas, i, f)
+                if (text(f, "_id").empty()) { setText(f, "_id", newId()); setFlag(f, "_new", true); touch(f); }
+            owner = text(root, "_owner");
+            if (json_is_array(json_object_get(root, "_deleted"))) {
+                json_decref(deleted);
+                deleted = json_incref(json_object_get(root, "_deleted"));
+            }
+            json_decref(root);
             break;
         }
         if (!strcmp(n, "formulas.json") && exists(file(n))) {
@@ -124,7 +171,8 @@ bool Book::save() {
     char when[32];
     time_t now = time(nullptr);
     strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S.000Z", gmtime(&now));
-    json_t* root = json_pack("{s:s, s:s, s:O}", "source", "L'Atelier", "exportedAt", when, "formulas", formulas);
+    json_t* root = json_pack("{s:s, s:s, s:s, s:O, s:O}", "source", "L'Atelier", "exportedAt", when,
+                             "_owner", owner.c_str(), "_deleted", deleted, "formulas", formulas);
     const std::string tmp = file("formulas.tmp"), main = file("formulas.json"), bak = file("formulas.bak");
     int err = json_dump_file(root, tmp.c_str(), JSON_INDENT(2) | JSON_REAL_PRECISION(10));
     json_decref(root);
@@ -153,6 +201,15 @@ int Book::importFiles() {
         json_t* list = read(file(n.c_str()));
         if (!list) continue;
         added += json_array_size(list);
+        size_t i; json_t* f;
+        json_array_foreach(list, i, f) {            // imports are always new, private copies
+            for (const char* k : {"_rev", "_base", "_edit"}) json_object_del(f, k);
+            setText(f, "_id", newId());
+            setFlag(f, "_new", true);
+            setFlag(f, "public", false);
+            setText(f, "publicVisibility", "full");
+            touch(f);
+        }
         json_array_extend(formulas, list);
         json_decref(list);
         done.push_back(n);
@@ -165,4 +222,86 @@ int Book::importFiles() {
             rename(file(n.c_str()).c_str(), to.c_str());
         }
     return added;
+}
+
+json_t* Book::find(const std::string& id) const {
+    size_t i; json_t* f;
+    json_array_foreach(formulas, i, f) if (text(f, "_id") == id) return f;
+    return nullptr;
+}
+
+void Book::remove(json_t* formula) {
+    size_t i; json_t* f;
+    json_array_foreach(formulas, i, f) if (f == formula) {
+        // Always queue it: even a "new" formula may be reaching the server right now.
+        json_array_append_new(deleted, json_string(text(f, "_id").c_str()));
+        json_array_remove(formulas, i);
+        return;
+    }
+}
+
+void Book::clear() {
+    json_array_clear(formulas);
+    json_array_clear(deleted);
+    owner.clear();
+    for (const char* n : {"formulas.json", "formulas.tmp", "formulas.bak"}) ::remove(file(n).c_str());
+}
+
+int Book::pendingCount() const {
+    int n = 0;
+    size_t i; json_t* f;
+    json_array_foreach(formulas, i, f) n += flag(f, "_pending");
+    json_array_foreach(deleted, i, f) n++;
+    return n;
+}
+
+json_t* Book::makeJob(json_t* except) const {
+    json_t* up = json_array();
+    size_t i; json_t* f;
+    json_array_foreach(formulas, i, f)
+        if (f != except && flag(f, "_pending")) json_array_append_new(up, json_deep_copy(f));
+    return json_pack("{s:o, s:o}", "upload", up, "delete", json_deep_copy(deleted));
+}
+
+// result: { uploaded: [{_id, _edit, _rev, _base}], deleted: [id], formulas: [...] (if the download worked) }
+void Book::merge(json_t* result, json_t* open) {
+    size_t i, k; json_t *r, *f;
+    json_array_foreach(json_object_get(result, "uploaded"), i, r) {
+        if (!(f = find(text(r, "_id")))) continue;
+        json_object_del(f, "_new");
+        json_object_set(f, "_rev", json_object_get(r, "_rev"));
+        json_object_set(f, "_base", json_object_get(r, "_base"));
+        if (json_equal(json_object_get(f, "_edit"), json_object_get(r, "_edit"))) json_object_del(f, "_pending");
+    }
+    json_array_foreach(json_object_get(result, "deleted"), i, r)
+        for (k = json_array_size(deleted); k-- > 0;)
+            if (json_equal(json_array_get(deleted, k), r)) json_array_remove(deleted, k);
+
+    json_t* server = json_object_get(result, "formulas");
+    if (!json_is_array(server)) return;
+    json_t* merged = json_array();
+    json_array_foreach(formulas, i, f) {            // unsent work stays on top, untouched
+        if (!flag(f, "_pending")) continue;
+        json_array_append(merged, f);
+    }
+    json_array_foreach(server, i, r) {
+        bool gone = false;
+        json_t* d;
+        json_array_foreach(deleted, k, d) gone |= text(r, "_id") == json_string_value(d);
+        f = find(text(r, "_id"));
+        if (gone || (f && flag(f, "_pending"))) continue;
+        if (f) {                                    // update in place: the screen may be showing it
+            json_object_clear(f);
+            json_object_update(f, r);
+            json_array_append(merged, f);
+        } else json_array_append(merged, r);
+    }
+    json_array_foreach(formulas, i, f)              // deleted elsewhere while open here: keep it for now
+        if (f == open && !flag(f, "_pending")) {
+            bool kept = false;
+            json_array_foreach(merged, k, r) kept |= r == f;
+            if (!kept) json_array_append(merged, f);
+        }
+    json_decref(formulas);
+    formulas = merged;
 }

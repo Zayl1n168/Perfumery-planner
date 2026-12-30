@@ -16,6 +16,9 @@ jobs:
 
       - name: Build FragranceMaker.3dsx
         run: make
+        env:
+          # Needed for "Sign in with Google". Without it the app still builds, but only works offline.
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
       - name: Upload Finished App
         uses: actions/upload-artifact@v4

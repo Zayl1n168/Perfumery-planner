@@ -42,7 +42,7 @@ DATA		:=	data
 INCLUDES	:=	include
 GRAPHICS	:=	gfx
 GFXBUILD	:=	$(BUILD)
-#ROMFS		:=	romfs
+ROMFS		:=	romfs
 #GFXBUILD	:=	$(ROMFS)/gfx
 
 #---------------------------------------------------------------------------------
@@ -56,12 +56,17 @@ CFLAGS	:=	-g -Wall -O2 -mword-relocations \
 
 CFLAGS	+=	$(INCLUDE) -D__3DS__
 
+# Online sign-in needs the Google client secret: GOOGLE_CLIENT_SECRET=... make
+# TEST_SERVER=http://127.0.0.1 make  talks to local Firebase emulators instead
+CFLAGS	+=	$(if $(GOOGLE_CLIENT_SECRET),-DGOOGLE_CLIENT_SECRET='"$(strip $(GOOGLE_CLIENT_SECRET))"') \
+			$(if $(TEST_SERVER),-DTEST_SERVER='"$(TEST_SERVER)"')
+
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lcitro2d -lcitro3d -ljansson -lctru -lm
+LIBS	:= -lcitro2d -lcitro3d -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -ljansson -lctru -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
